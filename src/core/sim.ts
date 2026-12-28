@@ -238,7 +238,10 @@ export class Sim {
   }
   /** Posición para dibujar. */
   pos(p: Person): [number, number] {
-    const W = this.plan.W, at = (s: number, skip: boolean): [number, number] => { const c = s >> 2, n = this.at[c]; if (this.lane[c]) { const [a, b] = DIR[s % 4], k = this.knot[c] ? LANE : 0; return [c % W + .5 - b * LANE - a * k, Math.floor(c / W) + .5 + a * LANE - b * k]; } const [u, v] = skip && n?.el ? DIR[(n.it.r + 1) % 4] : [0, 0]; return [c % W + .5 + u * .36, Math.floor(c / W) + .5 + v * .36]; }; if (p.st === 'anda') { const a = at(p.s, p.skip), b = at(p.ts, p.skipTo), q = Math.min(1, p.q); return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; }
+    const W = this.plan.W, at = (s: number, skip: boolean): [number, number] => { const c = s >> 2, n = this.at[c]; if (this.lane[c]) { const [a, b] = DIR[s % 4], k = this.knot[c] ? LANE : 0; return [c % W + .5 - b * LANE - a * k, Math.floor(c / W) + .5 + a * LANE - b * k]; } const [u, v] = skip && n?.el ? DIR[(n.it.r + 1) % 4] : [0, 0]; return [c % W + .5 + u * .36, Math.floor(c / W) + .5 + v * .36]; }; if (p.st === 'anda') { const a = at(p.s, p.skip), b = at(p.ts, p.skipTo), q = Math.min(1, p.q), h = p.ts % 2 === 0; if (p.skip || p.skipTo) return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
+      // Anda sobre la línea, en ángulo recto: dobla en la esquina o cambia de carril en el centro de la baldosa
+      const early = p.s % 2 !== p.ts % 2 || !this.lane[p.to], m: [number, number] = h === early ? [a[0], b[1]] : [b[0], a[1]], l = Math.abs(m[0] - a[0]) + Math.abs(m[1] - a[1]), n = Math.abs(b[0] - m[0]) + Math.abs(b[1] - m[1]), z = q * (l + n);
+      const [f, t, w] = z < l ? [a, m, z / l] : [m, b, n ? (z - l) / n : 1]; return [f[0] + (t[0] - f[0]) * w, f[1] + (t[1] - f[1]) * w]; }
     if (p.st === 'dentro') { const s = p.at!.slots, i = this.people.filter(q => q.at === p.at && q.st === 'dentro' && q.id < p.id).length; return s[i % s.length]; } return at(p.s, p.skip);
   }
   doing(p: Person) { if (p.st === 'usa') return (p.at!.el!.eff.vitalidad || 0) >= 75 ? 'duerme' : p.at!.name.toLowerCase(); if (p.st === 'dentro') return p.at!.name.toLowerCase(); if (p.st === 'fuera') return 'fuera'; return p.st === 'libre' && !this.adj[p.s].length ? 'no puede seguir' : p.wait > 1 ? 'espera' : ''; }

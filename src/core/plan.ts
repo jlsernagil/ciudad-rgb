@@ -5,6 +5,8 @@ import { RENAMED, type Levels, type Need } from '../data/needs.ts';
 
 export type PlanType = 'estancia' | 'vivienda' | 'servicio' | 'barrio';
 export interface Item { id: number; t?: string; sys?: string; x: number; y: number; r: number; n?: number;
+  /** Reflejado: la entrada y la salida cambian de lado y el cuerpo se queda donde está. */
+  f?: boolean;
   /** Minutos de uso elegidos; si falta, los normales del elemento. */
   m?: number }
 /** Lo que un sistema ofrece desde fuera, una vez medido. */
@@ -36,6 +38,10 @@ export const SCALE = 4;
 export interface Spec { w: number; h: number; name: string; el?: Element; plan?: Plan; use: [number, number][]; in?: [number, number]; out?: [number, number]; inD: number; outD: number; solid: boolean }
 const inner = (p: Plan) => p.type === 'estancia' ? 1 : SCALE;
 export function spec(it: Item, lib: Library): Spec {
+  const s = plain(it, lib); if (!it.f) return s; const x = (q?: [number, number]): [number, number] | undefined => q && [s.w - 1 - q[0], q[1]], d = (q: number) => (6 - q) % 4;
+  return { ...s, in: x(s.in), out: x(s.out), use: s.use.map(q => x(q)!), inD: d(s.inD), outD: d(s.outD) };
+}
+function plain(it: Item, lib: Library): Spec {
   if (it.sys) {
     const p = lib[it.sys], k = inner(p), w = Math.ceil(p.W / k), h = Math.ceil(p.H / k), at = (c: number): [number, number] => [Math.floor(c % p.W / k), Math.floor(Math.floor(c / p.W) / k)];
     return { w, h, name: p.name, plan: p, use: [], in: at(p.in), out: at(p.exit), inD: p.inD || 0, outD: p.outD || 0, solid: false };

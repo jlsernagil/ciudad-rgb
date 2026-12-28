@@ -1,6 +1,6 @@
 {
   "name": "ciudad-rgb",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "description": "Juego de optimización con líneas de un solo sentido y sistemas anidables.",
