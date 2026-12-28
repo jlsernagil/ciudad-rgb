@@ -3,7 +3,7 @@
 // Un estado es una baldosa y el sentido con el que se llega a ella: baldosa * 4 + sentido. Así caben la ida y la vuelta.
 import { ELEMENTS, TOKENS, mainNeed, span, stay, below, top, type Element } from '../data/elements.ts';
 import { KEYS, NEEDS, rgb, type Levels, type Need } from '../data/needs.ts';
-import { DIR, LANE, LEAVE, arrivals, branches, grid, joined, lanes, near, placed, turn, step, ways, type Cell, type Item, type Library, type Plan, type Profile } from './plan.ts';
+import { DIR, LEAVE, arrivals, branches, grid, joined, lanes, near, placed, turn, step, ways, type Cell, type Item, type Library, type Plan, type Profile } from './plan.ts';
 
 export type Shape = 'circulo' | 'cuadrado' | 'triangulo' | 'estrella';
 export interface Person {
@@ -26,9 +26,13 @@ export interface Person {
 /** Un elemento o un sistema dentro del plano, con su vida y sus estadísticas. */
 export interface Node { it: Item; name: string; el?: Element; plan?: Plan; cells: number[]; inC: number; outC: number;
   /** Estados de sus baldosas, de entrada y de salida. */
-  st: number[]; inS: number; outS: number; cap: number; n: number; busy: number; uses: number; queue: number; bonus: number; aura: Partial<Levels>; ok: boolean; req?: string; give?: string; slots: [number, number][] }
+  st: number[]; inS: number; outS: number;
+  /** Estados del carril de vuelta que lo atraviesa sin usarlo, si lo hay. */
+  ret: number[]; cap: number; n: number; busy: number; uses: number; queue: number; bonus: number; aura: Partial<Levels>; ok: boolean; req?: string; give?: string; slots: [number, number][] }
 export const HOUR = 60, DAY = 1440, LATE = 8.5, READY = 7.7, EXIT = -1;
 const NAMES = ['Ana', 'Luis', 'Marta', 'Hugo', 'Inés', 'Teo', 'Olga', 'Raúl', 'Vera', 'Iván', 'Noa', 'Pau', 'Eva', 'Leo', 'Sara', 'Nico'];
+/** Separación de quien va por un carril: algo más que la línea, para que nadie se toque al cruzarse. */
+const SIDE = .1;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class Sim {
@@ -43,8 +47,12 @@ export class Sim {
     this.plan = plan; this.lib = lib; const N = plan.W * plan.H; this.g = grid(plan, lib); this.X = N * 4; this.start0 = plan.in * 4 + (plan.inD || 0); this.occ = Array(N * 4).fill(null); this.busy = Array(N).fill(null); this.at = Array(N).fill(null); this.heat = new Float32Array(N); this.adj = Array.from({ length: N * 4 + 1 }, () => []); this.radj = Array.from({ length: N * 4 + 1 }, () => []); this.tile = plan.type === 'barrio' ? .8 : .4;
     for (const it of plan.items) this.node(it);
     for (const n of this.nodes) { for (let i = 1; i < n.st.length; i++) this.join(n.st[i - 1], n.st[i]); if (n.plan && n.inS !== n.outS) this.join(n.inS, n.outS); }
-    for (let c = 0; c < N; c++) { const n = this.at[c]; for (const d of n ? c === n.outC ? [n.outS % 4] : [] : arrivals(plan, c)) for (const w of ways(plan, c, d)) this.join(c * 4 + d, w === LEAVE ? this.X : step(plan, c, w) * 4 + w); }
-    this.lane = this.at.map((n, c) => n ? !!n.plan && n.inC === n.outC && n.inS !== n.outS : lanes(plan, c));
+    // Vuelta por una línea doble: atraviesa el elemento, o sale por donde se entró si no hay más línea
+    for (const n of this.nodes) if (n.el) { const D = n.inS % 4, R = (D + 2) % 4, a = plan.out[n.inC] & 1 << R, b = arrivals(plan, n.outC).includes(R) && n.outC !== n.inC || n.outC === n.inC && !!(plan.out[step(plan, n.outC, D)] & 1 << R) && step(plan, n.outC, D) >= 0; if (!a && !b) continue; n.ret = n.cells.map(c => c * 4 + R).reverse(); for (let i = 1; i < n.ret.length; i++) this.join(n.ret[i - 1], n.ret[i]); if (a) this.join(n.inC * 4 + R, step(plan, n.inC, R) * 4 + R); }
+    for (let c = 0; c < N; c++) { const n = this.at[c]; for (const d of n ? c === n.outC ? [n.outS % 4] : [] : arrivals(plan, c)) {
+      const l = ways(plan, c, d); if (n?.el && n.ret.length && (!l.length || l.every(w => w === (d + 2) % 4))) { if (plan.out[n.inC] & 1 << (n.inS + 2) % 4) this.join(c * 4 + d, n.ret[1] ?? step(plan, c, (d + 2) % 4) * 4 + (d + 2) % 4); continue; }
+      for (const w of l) this.join(c * 4 + d, w === LEAVE ? this.X : step(plan, c, w) * 4 + w); } }
+    this.lane = this.at.map((n, c) => n?.el ? n.ret.length > 0 : n ? !!n.plan && n.inC === n.outC && n.inS !== n.outS : lanes(plan, c));
     this.knot = this.lane.map((l, c) => l && !this.at[c] && [0, 1, 2, 3].filter(d => arrivals(plan, c).includes((d + 2) % 4) || branches(plan, c).includes(d)).length > 2);
     this.beds = this.nodes.filter(n => n.ok).reduce((a, n) => a + (n.el ? (n.el.eff.vitalidad || 0) >= 75 ? n.cap : 0 : n.plan!.type === 'vivienda' ? n.cap : 0), 0);
     this.mode = plan.type === 'barrio' ? 'barrio' : plan.type === 'vivienda' ? 'vivienda' : 'visitas'; this.start = this.t = this.mode === 'visitas' ? 9 * HOUR : this.mode === 'vivienda' ? 17 * HOUR : 6.4 * HOUR;
@@ -63,7 +71,7 @@ export class Sim {
     cells.sort((a, b) => this.span(a, inC) - this.span(b, inC));
     const s = this.g.find(q => q?.it === it)?.s; if (!s || s.solid) return; const el = s.el, pf = s.plan?.prof, aura: Partial<Levels> = {};
     if (el) for (const o of near(this.plan, it, this.lib, o => !!o.t && !!ELEMENTS[o.t].aura, 2)) for (const [k, v] of Object.entries(ELEMENTS[o.t!].aura!)) aura[k as Need] = Math.min(35, (aura[k as Need] || 0) + v!);
-    const di = (s.inD + it.r) % 4, st = (el ? cells : [inC]).map(c => c * 4 + di), n: Node = { it, name: s.name, el, plan: s.plan, cells: el ? cells : [inC], inC, outC, st, inS: inC * 4 + di, outS: outC * 4 + (s.outD + it.r) % 4, cap: el ? cells.length : pf?.cap || 0, n: 0, busy: 0, uses: 0, queue: 0, bonus: 1, aura, ok: el ? placed(this.plan, it, this.lib) : !!pf, req: el ? el.req : pf?.req, give: el ? el.give : pf?.give, slots: [] };
+    const di = (s.inD + it.r) % 4, st = (el ? cells : [inC]).map(c => c * 4 + di), n: Node = { it, name: s.name, el, plan: s.plan, cells: el ? cells : [inC], inC, outC, st, inS: inC * 4 + di, outS: outC * 4 + (s.outD + it.r) % 4, cap: el ? cells.length : pf?.cap || 0, n: 0, busy: 0, uses: 0, queue: 0, bonus: 1, ret: [], aura, ok: el ? placed(this.plan, it, this.lib) : !!pf, req: el ? el.req : pf?.req, give: el ? el.give : pf?.give, slots: [] };
     if (s.plan) for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) for (const [a, b] of [[-.22, -.22], [.22, -.22], [-.22, .22], [.22, .22]]) { const [u, v] = turn(it, s, [x, y]); n.slots.push([u + .5 + a, v + .5 + b]); }
     for (const c of n.cells) this.at[c] = n; if (outC >= 0) this.at[outC] = n; this.nodes.push(n);
   }
@@ -71,8 +79,10 @@ export class Sim {
   private check() {
     const reach = (from: number, adj: number[][]): Set<number> => { const s = new Set([from]), q = [from]; for (const c of q) for (const o of adj[c]) if (!s.has(o)) { s.add(o); q.push(o); } return s; }, P = this.plan; let live: (n: Node) => boolean;
     if (this.mode === 'barrio') { const homes = this.nodes.filter(n => n.plan?.type === 'vivienda'); if (!homes.length) this.missing.push('una vivienda'); live = n => n.ok && this.radj[n.inS].length > 0 && this.adj[n.outS].length > 0; const sealed = this.nodes.filter(n => !live(n)); if (sealed.length) this.missing.push(`una línea que entre y salga de ${sealed[0].name.toLowerCase()}`); for (const h of homes) { const a = reach(h.outS, this.adj); if (!this.missing.length && !a.has(h.inS)) this.missing.push(`un camino de vuelta a ${h.name.toLowerCase()}`); } }
-    else { const a = reach(this.start0, this.adj); this.cuts = [...new Set([...a].filter(s => s !== this.X && !this.adj[s].length).map(s => s >> 2))]; const z = reach(this.X, this.radj); if (!a.has(this.X)) this.missing.push(joined(P) ? 'una línea que salga de la puerta y vuelva' : 'una línea de la entrada a la salida'); live = n => n.ok && n.st.some(c => a.has(c) && z.has(c)); const beds = this.nodes.filter(n => (n.el?.eff.vitalidad || n.plan?.prof?.offers.vitalidad?.g || 0) >= 75); if (this.mode === 'vivienda' && !beds.some(live)) this.missing.push(beds.length ? 'que el recorrido entre en la cama y salga de ella' : 'una cama'); if (this.mode === 'visitas' && !this.nodes.some(live)) this.missing.push('un elemento en la línea'); }
+    else { const a = reach(this.start0, this.adj); const z = reach(this.X, this.radj); if (!a.has(this.X)) this.missing.push(joined(P) ? 'una línea que salga de la puerta y vuelva' : 'una línea de la entrada a la salida'); live = n => n.ok && n.st.some(c => a.has(c) && z.has(c)); const beds = this.nodes.filter(n => (n.el?.eff.vitalidad || n.plan?.prof?.offers.vitalidad?.g || 0) >= 75); if (this.mode === 'vivienda' && !beds.some(live)) this.missing.push(beds.length ? 'que el recorrido entre en la cama y salga de ella' : 'una cama'); if (this.mode === 'visitas' && !this.nodes.some(live)) this.missing.push('un elemento en la línea'); }
     for (const n of this.nodes) n.ok = live(n);
+    // Cabos sueltos: a donde se llega sin poder seguir, y de donde sale una línea a la que no se llega
+    if (this.missing.length) for (let c = 0; c < this.at.length; c++) { if (this.at[c]) continue; const i = arrivals(P, c); if (i.some(d => !this.adj[c * 4 + d].length) && (P.out[c] || i.some(d => step(P, c, (d + 2) % 4) >= 0 && P.out[step(P, c, (d + 2) % 4)] & 1 << d)) || !i.length && P.out[c]) this.cuts.push(c); }
     const gives = new Set(this.nodes.filter(n => n.ok && n.give).map(n => n.give!)), used = new Set(this.nodes.filter(n => n.ok && n.req).map(n => n.req!));
     this.curing = this.nodes.some(n => n.ok && this.cures(n) > 0); this.asks = [...used].filter(t => !gives.has(t)); this.ends = [...gives].filter(t => !used.has(t));
     for (const k of KEYS) if (this.nodes.some(n => n.ok && (n.el ? (n.el.eff[k] || 0) >= 8 : (n.plan!.prof!.offers[k]?.g || 0) >= 8) || k === 'salud' && this.mode !== 'visitas') || k === 'salud' && this.nodes.some(n => n.ok && this.cures(n)) && !this.offered.includes(k)) this.offered.push(k);
@@ -108,7 +118,7 @@ export class Sim {
   /** Como `field`, pero atravesar un elemento que no se va a usar cuesta: se prefiere el camino despejado. */
   private way(n: Node | null) {
     const id = n ? n.it.id : EXIT; let d = this.ways.get(id); if (d) return d; d = new Float32Array(this.X + 1).fill(Infinity); const q = n ? [...n.st] : [this.X]; for (const c of q) d[c] = 0;
-    for (let i = 0; i < q.length; i++) for (const o of this.radj[q[i]]) { const m = this.at[o >> 2], thru = m?.plan && m.inS === o ? 6 : m?.el ? 5 : 1; if (d[q[i]] + thru < d[o] - 1e-6) { d[o] = d[q[i]] + thru; q.push(o); } } this.ways.set(id, d); return d;
+    for (let i = 0; i < q.length; i++) for (const o of this.radj[q[i]]) { const m = this.at[o >> 2], thru = m?.plan && m.inS === o ? 6 : m?.el && o % 4 === m.inS % 4 ? 5 : 1; if (d[q[i]] + thru < d[o] - 1e-6) { d[o] = d[q[i]] + thru; q.push(o); } } this.ways.set(id, d); return d;
   }
   /** ¿Se puede volver a `to` tomando esa rama? Si no, lleva a la calle. */
   private returns(from: number, to: number) { let s = this.loops.get(from); if (!s) { s = new Set([from]); for (const c of s) for (const o of this.adj[c]) s.add(o); this.loops.set(from, s); } return s.has(to); }
@@ -151,7 +161,7 @@ export class Sim {
   // ---------- Movimiento ----------
   /** ¿Se parará en este elemento al llegar a él? */
   private wants(p: Person, n: Node, c: number) {
-    if (!n.ok || !n.el) return false; const e = n.el; if (e.req && e.req !== p.carry) return false; if (e.must) return true;
+    if (!n.ok || !n.el || c % 4 !== n.inS % 4) return false; const e = n.el; if (e.req && e.req !== p.carry) return false; if (e.must) return true;
     if (p.goalId === EXIT && this.hour >= READY && this.mode === 'vivienda') return false; if (this.leaving(p) && this.hour >= READY && (e.t > 5 || e.give)) return false;
     // Una regla «le falta…» es una orden: se usa lo que cubra esa necesidad, aunque por su cuenta esperase
     const [t, k] = p.order.split(':') as [string, Need]; if (t === 'enfermo' && e.cure && p.ill) return true; if (t === 'falta' && !(e.cure && !p.ill) && (e.eff[k] || 0) >= 8 && 100 - p.n[k] >= 30 && (n.it.id !== p.last || this.t - p.lastT > 40)) return true;
@@ -197,7 +207,7 @@ export class Sim {
   private arrive(p: Person) {
     p.st = 'libre'; p.c = p.to; p.s = p.ts; p.skip = p.skipTo; p.wait = 0; p.fresh = true; const n = this.at[p.c]; if (n?.plan && p.s === n.inS) this.enter(p, n);
   }
-  private go(p: Person, ts: number) { const to = ts >> 2, n = this.at[to]; p.skipTo = !!n?.el && !(p.st === 'libre' && this.at[p.c] === n && !p.skip) && !this.wants(p, n, ts); this.occ[this.slot(ts)] = p; if (this.knot[p.c]) this.busy[p.c] = p; p.to = to; p.ts = ts; p.q = 0; p.st = 'anda'; }
+  private go(p: Person, ts: number) { const to = ts >> 2, n = this.at[to]; p.skipTo = !!n?.el && !(p.st === 'libre' && this.at[p.c] === n && !p.skip && ts % 4 === n.inS % 4) && !this.wants(p, n, ts); this.occ[this.slot(ts)] = p; if (this.knot[p.c]) this.busy[p.c] = p; p.to = to; p.ts = ts; p.q = 0; p.st = 'anda'; }
   /** ¿Puede avanzar? En un cruce de doble sentido, las trayectorias se cortan: cruzan de uno en uno. */
   private open(p: Person, ts: number) { const n = this.at[ts >> 2]; return this.free(ts) && !(n?.plan && ts === n.inS && n.n >= n.cap) && !(this.knot[p.c] && this.busy[p.c]); }
   step(dt: number) {
@@ -238,7 +248,7 @@ export class Sim {
   }
   /** Posición para dibujar. */
   pos(p: Person): [number, number] {
-    const W = this.plan.W, at = (s: number, skip: boolean): [number, number] => { const c = s >> 2, n = this.at[c]; if (this.lane[c]) { const [a, b] = DIR[s % 4], k = this.knot[c] ? LANE : 0; return [c % W + .5 - b * LANE - a * k, Math.floor(c / W) + .5 + a * LANE - b * k]; } const [u, v] = skip && n?.el ? DIR[(n.it.r + 1) % 4] : [0, 0]; return [c % W + .5 + u * .36, Math.floor(c / W) + .5 + v * .36]; }; if (p.st === 'anda') { const a = at(p.s, p.skip), b = at(p.ts, p.skipTo), q = Math.min(1, p.q), h = p.ts % 2 === 0; if (p.skip || p.skipTo) return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
+    const W = this.plan.W, at = (s: number, skip: boolean): [number, number] => { const c = s >> 2, n = this.at[c]; if (this.lane[c] && !n?.el) { const [a, b] = DIR[s % 4], k = this.knot[c] ? SIDE : 0; return [c % W + .5 - b * SIDE - a * k, Math.floor(c / W) + .5 + a * SIDE - b * k]; } const [u, v] = skip && n?.el ? DIR[(n.it.r + (s % 4 === n.inS % 4 ? 1 : 3)) % 4] : [0, 0]; return [c % W + .5 + u * .36, Math.floor(c / W) + .5 + v * .36]; }; if (p.st === 'anda') { const a = at(p.s, p.skip), b = at(p.ts, p.skipTo), q = Math.min(1, p.q), h = p.ts % 2 === 0; if (p.skip || p.skipTo) return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q];
       // Anda sobre la línea, en ángulo recto: dobla en la esquina o cambia de carril en el centro de la baldosa
       const early = p.s % 2 !== p.ts % 2 || !this.lane[p.to], m: [number, number] = h === early ? [a[0], b[1]] : [b[0], a[1]], l = Math.abs(m[0] - a[0]) + Math.abs(m[1] - a[1]), n = Math.abs(b[0] - m[0]) + Math.abs(b[1] - m[1]), z = q * (l + n);
       const [f, t, w] = z < l ? [a, m, z / l] : [m, b, n ? (z - l) / n : 1]; return [f[0] + (t[0] - f[0]) * w, f[1] + (t[1] - f[1]) * w]; }

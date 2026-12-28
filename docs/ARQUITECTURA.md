@@ -28,6 +28,8 @@ El motor trabaja con estados: baldosa y sentido con el que se llega (`baldosa * 
 
 La entrada y la salida del plano (`in`/`inD`, `exit`/`outD`) pueden estar en cualquier punto del borde. Si coinciden (`joined`), es una puerta única, y la pieza se conecta con una línea doble.
 
+Tres ayudas evitan líneas que parecen unidas y no lo están: `tie` une los cabos que quedan delante de una flecha, `follow` orienta la pieza según la línea sobre la que se deja y `homeward` hace doble el tramo de la puerta cuando un anillo vuelve a él. El carril de vuelta de una línea doble atraviesa los elementos sin usarlos (`Node.ret`); los edificios, no.
+
 ## Salud y enfermedad
 
 `salud` no se gasta sola: se acerca despacio a la media de comida, vitalidad y higiene. El deporte la sube. Estar enfermo es una condición (`Person.ill`, gravedad de 0 a 100) que la merma mientras dura; aparece más si se descuidan las otras tres y pasa sola en unos días. Los elementos con `cure` quitan gravedad y solo los usan los enfermos.

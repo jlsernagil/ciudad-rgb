@@ -68,7 +68,12 @@ export function fits(p: Plan, it: Item, lib: Library) {
 export const into = (p: Plan, c: number) => [0, 1, 2, 3].some(d => { const o = step(p, c, (d + 2) % 4); return o >= 0 && !!(p.out[o] & 1 << d); });
 export function step(p: Pick<Plan, 'W' | 'H'>, c: number, d: number) { const x = c % p.W + DIR[d][0], y = Math.floor(c / p.W) + DIR[d][1]; return x < 0 || y < 0 || x >= p.W || y >= p.H ? -1 : y * p.W + x; }
 /** ¿Puede ir la línea de `a` hacia `d`? A una pieza se entra por su entrada y se sale por su salida, en el sentido de su flecha. */
-export function can(p: Plan, a: number, d: number, g: (Cell | null)[]) {
+export function can(p: Plan, a: number, d: number, g: (Cell | null)[]): boolean {
+  if (goes(p, a, d, g)) return true; const b = step(p, a, d), e = (d + 2) % 4;
+  // La vuelta de una línea doble puede pasar por un elemento, sin usarlo, si la ida ya está puesta
+  return b >= 0 && !!(p.out[b] & 1 << e) && !g[a]?.s.plan && !g[b]?.s.plan && goes(p, b, e, g);
+}
+function goes(p: Plan, a: number, d: number, g: (Cell | null)[]) {
   const b = step(p, a, d); if (b < 0) return false; const A = g[a], B = g[b]; if (A && (A.kind !== 'out' && A.kind !== 'both' || (A.s.outD + A.it.r) % 4 !== d)) return false; return !(B && (B.kind !== 'in' && B.kind !== 'both' || (B.s.inD + B.it.r) % 4 !== d));
 }
 /** Une dos baldosas vecinas en un sentido. Si ya iba al revés, queda de doble sentido. */
@@ -81,7 +86,7 @@ export const two = (p: Plan, c: number, d: number) => { const b = step(p, c, d);
 /** ¿Pasa por la baldosa algún tramo de doble sentido? Entonces hay un carril por sentido. */
 export const lanes = (p: Plan, c: number) => [0, 1, 2, 3].some(d => two(p, c, d)) || p.type !== 'barrio' && c === p.in && joined(p);
 /** Separación de cada carril respecto al centro. */
-export const LANE = .16, LEAVE = 4;
+export const LANE = .08, LEAVE = 4;
 /** Sentidos en los que se puede llegar a una baldosa. */
 export const arrivals = (p: Plan, c: number) => [0, 1, 2, 3].filter(d => { const o = step(p, c, (d + 2) % 4); return o >= 0 && !!(p.out[o] & 1 << d) || p.type !== 'barrio' && c === p.in && d === (p.inD || 0); });
 /** Por dónde puede seguir quien llega a `c` en sentido `d`. `LEAVE` es salir del plano. Solo se da la vuelta si no hay otra. */
@@ -102,10 +107,28 @@ export function snap(p: Plan, it: Item, lib: Library) {
 export function orient(p: Plan, lib: Library) { for (const it of p.items) { const s = spec(it, lib); if (!s.el || s.solid || s.h > 1) continue; const c = it.y * p.W + it.x, m = p.out[s.w > 1 ? c + 1 : c] | p.out[c]; if (s.w > 1) { if (it.r % 2 === 0) it.r = m & 4 ? 2 : 0; } else for (let d = 0; d < 4; d++) if (m & 1 << d) { it.r = d; break; } } }
 /** Cambia los elementos retirados del catálogo por su equivalente. */
 export function upgrade(p: Plan) { let n = 0; for (const r of Object.values(p.rules || {})) for (const d of Object.keys(r)) { const [t, k] = r[+d].split(':'); if (t === 'falta' && RENAMED[k]) { r[+d] = `falta:${RENAMED[k]}`; n++; } } for (const it of p.items) { const q = it.t && MERGED[it.t]; if (!q) continue; it.t = q[0]; if (q[1]) it.m = q[1]; n++; } if (n) p.stale = true; return n; }
+/** Con una sola puerta, un anillo que vuelve a la línea de entrada también vuelve a la puerta: ese tramo pasa a ser doble. */
+export function homeward(p: Plan, lib: Library) {
+  if (p.type === 'barrio' || !joined(p) || arrivals(p, p.in).length > 1) return false; const g = grid(p, lib), path: [number, number][] = []; let c = p.in, d = p.inD || 0;
+  for (let i = 0; i < p.out.length; i++) {
+    if (g[c]) return false; if (i && arrivals(p, c).some(q => q !== d)) { for (const [a, e] of path) link(p, step(p, a, e), (e + 2) % 4, g); return true; }
+    const w = ways(p, c, d).filter(q => q !== LEAVE && q !== (d + 2) % 4); if (w.length !== 1) return false; path.push([c, w[0]]); c = step(p, c, w[0]); d = w[0];
+  } return false;
+}
+/** Une los cabos sueltos que quedan justo delante de una entrada o detrás de una salida. */
+export function tie(p: Plan, lib: Library) {
+  const g = grid(p, lib); for (const it of p.items) { const s = spec(it, lib); if (!s.in || !s.out || single(s)) continue; const at = (t: [number, number]) => { const [x, y] = turn(it, s, t); return y * p.W + x; }, a = at(s.in), z = at(s.out), di = (s.inD + it.r) % 4, dz = (s.outD + it.r) % 4, prev = step(p, a, (di + 2) % 4), next = step(p, z, dz);
+    if (prev >= 0 && !g[prev] && !p.out[prev] && into(p, prev)) link(p, prev, di, g); if (next >= 0 && !g[next] && !p.out[z] && p.out[next] && !into(p, next)) link(p, z, dz, g); }
+}
+/** Orientación con la que una pieza encaja en la línea sobre la que se deja. Si no hay línea o ya encaja, la misma. */
+export function follow<T extends Item>(p: Plan, it: T, lib: Library): T {
+  const score = (n: Item) => { if (!fits(p, n, lib)) return -1; const q: Plan = { ...p, items: [...p.items.filter(i => i.id !== n.id), n], out: [...p.out], rules: undefined }, s = spec(n, lib); if (!s.in || !s.out) return 0; const g = grid(q, lib), at = (t: [number, number]) => { const [x, y] = turn(n, s, t); return y * p.W + x; }, a = at(s.in), z = at(s.out), di = (s.inD + n.r) % 4, dz = (s.outD + n.r) % 4, prev = step(p, a, (di + 2) % 4); return (prev >= 0 && p.out[prev] & 1 << di && can(q, prev, di, g) ? 1 : 0) + (p.out[z] & 1 << dz && can(q, z, dz, g) ? 1 : 0); };
+  const s = spec(it, lib); if (!s.el) return it; let best = it, bs = score(it); for (const n of [{ ...it, f: !it.f }, ...(s.w === 1 && s.h === 1 ? [1, 2, 3].map(k => ({ ...it, r: (it.r + k) % 4 })) : [])]) { const v = score(n); if (v > bs) { bs = v; best = n; } } return best;
+}
 export function erase(p: Plan, c: number) { p.out[c] = 0; for (let d = 0; d < 4; d++) { const o = step(p, c, (d + 2) % 4); if (o >= 0) p.out[o] &= ~(1 << d); } }
 /** Tras quitar o mover piezas, elimina las líneas que han quedado sobre partes que no se pisan. */
 export function clean(p: Plan, lib: Library) {
-  const g = grid(p, lib); for (let c = 0; c < g.length; c++) for (let d = 0; d < 4; d++) if (p.out[c] & 1 << d && !can(p, c, d, g)) p.out[c] &= ~(1 << d);
+  const g = grid(p, lib); for (let i = 0; i < 2; i++) for (let c = 0; c < g.length; c++) for (let d = 0; d < 4; d++) if (p.out[c] & 1 << d && !can(p, c, d, g)) p.out[c] &= ~(1 << d);
   if (p.rules) for (const k of Object.keys(p.rules)) { const r = p.rules[+k]; for (const d of Object.keys(r)) if (!branches(p, +k).includes(+d)) delete r[+d]; if (!Object.keys(r).length || !fork(p, +k)) delete p.rules[+k]; }
 }
 export const near = (p: Plan, it: Item, lib: Library, ok: (o: Item) => boolean, dist: number) => { const s = spec(it, lib), [w, h] = size(it, s); return p.items.filter(o => { if (o === it || !ok(o)) return false; const [a, b] = size(o, spec(o, lib)), dx = Math.max(o.x - it.x - w + 1, it.x - o.x - a + 1, 0), dy = Math.max(o.y - it.y - h + 1, it.y - o.y - b + 1, 0); return dx + dy <= dist; }); };

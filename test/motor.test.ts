@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TASKS } from '../src/data/campaign.ts';
 import { ELEMENTS, MERGED, TOKENS, tune } from '../src/data/elements.ts';
 import { BASE, draw } from '../src/data/base.ts';
-import { area, arrivals, clean, cost, fits, grid, group, joined, link, snap, spec, step, turn, two, upgrade, ways, type Library, type Plan } from '../src/core/plan.ts';
+import { area, arrivals, clean, cost, fits, follow, grid, homeward, tie, group, joined, link, snap, spec, step, turn, two, upgrade, ways, type Library, type Plan } from '../src/core/plan.ts';
 import { DAY, Sim, measure, refresh, target } from '../src/core/sim.ts';
 import { SOLUTIONS } from './solutions.ts';
 
@@ -98,11 +98,22 @@ test('las reglas guardadas pasan a las necesidades nuevas', () => { const l = li
 test('invertir una pieza intercambia la entrada y la salida sin mover su cuerpo', () => {
   const l = lib(), p = line([], [], l); const at = (i: Plan['items'][number]) => { p.items = [i]; const g = grid(p, l); return g.map((q, c) => q ? `${c}${q.kind}` : '').filter(Boolean); };
   for (const r of [0, 1, 2, 3]) { const a = at({ id: 1, t: 'sofa', x: 3, y: 3, r }), b = at({ id: 1, t: 'sofa', x: 3, y: 3, r, f: true }); assert.deepEqual(a.map(q => q.replace(/in|out/, m => m === 'in' ? 'out' : 'in')), b); }
-  p.out.fill(0); p.items = [{ id: 1, t: 'cama-individual', x: 4, y: 2, r: 0, f: true }]; const g = grid(p, l); assert.ok(link(p, 35, 2, g) && link(p, 34, 2, g)); assert.ok(!link(p, 33, 0, g), 'por la izquierda ya no se entra');
+  p.out.fill(0); p.items = [{ id: 1, t: 'cama-individual', x: 4, y: 2, r: 0, f: true }]; const g = grid(p, l); assert.ok(!link(p, 33, 0, g), 'por la izquierda ya no se entra'); assert.ok(link(p, 35, 2, g) && link(p, 34, 2, g));
   const m = draw('p', 'p', 'servicio', 10, 7, [], [], l, [0, 3]); m.items = [{ id: 1, t: 'ducha', x: 4, y: 4, r: 0, f: true }]; const k = grid(m, l); for (const [c, d] of [[30, 0], [31, 0], [32, 0], [33, 0], [34, 0], [35, 1], [45, 2], [44, 2], [43, 2], [42, 2], [41, 3], [31, 2]]) assert.ok(link(m, c, d, k)); measure(m, l); assert.ok(m.prof?.offers.higiene, m.why);
 });
 test('un edificio invertido se conecta por el otro lado', () => { const l = lib(), p = line([], ['5,0 6d'], l, 12, 'barrio'), it = { id: 7, sys: 'estudio', x: 2, y: 2, r: 0, f: true }, s = spec(it, l), [x, y] = turn(it, s, s.in!); assert.equal(x, 4); p.items.push(it); snap(p, it, l); assert.ok(two(p, y * 12 + 5, 2)); });
 test('la gente anda siempre en ángulo recto', () => { for (const id of ['casa', 'barrio']) { const s = new Sim(base[id], base), was = new Map<number, [number, number]>(); let bad = 0; run(s, 600, () => { for (const q of s.people) { const a = s.pos(q), b = was.get(q.id); if (b && q.st === 'anda' && !q.skip && !q.skipTo && q.q > .3) { const u = Math.abs(a[0] - b[0]), v = Math.abs(a[1] - b[1]); if (u > .02 && v > .02 && u + v < .3) bad++; } was.set(q.id, a); } }); assert.ok(bad < 60, `${id}: ${bad}`); } });
+test('un anillo que vuelve a la línea de la puerta permite salir', () => {
+  const l = lib(), p = draw('p', 'p', 'vivienda', 9, 7, [['inodoro', 3, 1], ['cama-individual', 6, 0]], ['0,3 r2u7r4d7l2u'], l, [0, 3]); assert.ok(new Sim(p, l, 1).missing.length, 'sin regreso'); assert.ok(homeward(p, l)); assert.ok(two(p, 27, 0)); measure(p, l); assert.ok(p.prof, p.why); assert.ok(!homeward(p, l), 'no se repite');
+});
+test('una línea doble atraviesa los elementos: a la ida se usan y a la vuelta se pasa', () => {
+  for (const f of [false, true]) { const l = lib(), p = draw('p', 'p', 'vivienda', 9, 7, [['inodoro', 2, 3], ['nevera', 3, 3], ['microondas', 4, 3], ['mesa', 5, 2], ['silla', 5, 3], ['cama-individual', 7, 2]], ['0,3 7r'], l, [0, 3]), g = grid(p, l); if (f) { p.items = p.items.map(i => i.t === 'cama-individual' ? { ...i, t: 'sofa-cama', x: 6, y: 3 } : i); p.items.push({ id: 99, t: 'cama-individual', x: 8, y: 2, r: 0 }); }
+    const h = grid(p, l); for (let c = 27; c < 35; c++) link(p, c, 0, h); for (let c = 35; c > 27; c--) if (h[c]?.it !== h[c - 1]?.it || !h[c]) assert.ok(link(p, c, 2, h), `vuelta desde ${c}`); clean(p, l); const s = new Sim(p, l, 1); assert.deepEqual(s.missing, []); let back = 0; run(s, DAY * 3, () => { alone(s, 'doble'); for (const q of s.people) if (q.c >= 0 && q.st !== 'fuera' && q.s % 4 === 2 && s.at[q.c]?.el) { back++; assert.notEqual(q.st, 'usa', 'a la vuelta no se usa'); } }); assert.ok(back > 0); measure(p, l); assert.ok(p.prof!.levels!.vitalidad > 40 && p.prof!.levels!.comida > 40, JSON.stringify(p.prof!.levels)); }
+});
+test('lo que se deja sobre una línea se orienta en su sentido', () => {
+  const l = lib(), p = line([], ['8,3 7l'], l), it = { id: 5, t: 'inodoro', x: 4, y: 3, r: 0 }, n = follow(p, it, l); p.items.push(n); clean(p, l); assert.ok(p.out[35] & 4 && p.out[34] & 4, 'la línea sigue entera'); const b: Plan['items'][number] = follow(line([], ['8,3 7l'], l), { id: 6, t: 'cama-individual', x: 4, y: 2, r: 0 }, l); assert.ok(b.f && b.r === 0, 'la cama se invierte sin mover el cuerpo'); const q = { id: 7, t: 'inodoro', x: 4, y: 6, r: 1 }; assert.equal(follow(p, q, l), q);
+});
+test('los cabos sueltos junto a las flechas se unen', () => { const l = lib(), p = line([], ['0,3 3r', '5,3 4r'], l); p.items.push({ id: 5, t: 'inodoro', x: 4, y: 3, r: 0 }); clean(p, l); p.out[34] = 0; tie(p, l); assert.ok(p.out[33] & 1 && p.out[34] & 1); });
 test('en un barrio cada uno duerme en su casa', () => { const s = new Sim(base.barrio, base); run(s, 21 * 60); for (const p of s.people) assert.ok(p.st === 'dentro' && p.at!.it.id === p.home, `${p.name}: ${p.st}`); });
 test('todos los encargos se pueden cumplir', () => {
   for (const t of TASKS) { let why = '', ok = false; for (let i = 0; i < 6 && !ok; i++) { const l = lib(), p = structuredClone(SOLUTIONS[t.id](l)); if (t.elements.length) for (const it of p.items) if (it.t) assert.ok(t.elements.includes(it.t), `${t.id}: ${it.t} no está permitido`); measure(p, l, t.people); const c = { plan: p, prof: p.prof, cost: cost(p, l), area: area(p, l) }, bad = t.goals.filter(g => !g.ok(c)).map(g => g.text); ok = !bad.length; why = `${bad.join('; ')} ${p.why}`; } assert.ok(ok, `${t.id}: ${why}`); }

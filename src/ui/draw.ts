@@ -1,7 +1,7 @@
 // Dibujo en canvas. Recibe planos y gente; no conoce las reglas.
 import { NEEDS, type Need } from '../data/needs.ts';
 import { ELEMENTS, type Element } from '../data/elements.ts';
-import { arrivals, branches, DIR, fork, grid, into, type Item, joined, LANE, lanes, type Library, type Plan, spec, step, turn, two } from '../core/plan.ts';
+import { arrivals, branches, DIR, fork, grid, into, type Item, joined, LANE, type Library, type Plan, spec, step, turn, two } from '../core/plan.ts';
 import type { Shape } from '../core/sim.ts';
 export type C2 = CanvasRenderingContext2D;
 const INK = '#25292d', EDGE = '#c4cbd0', ICON = '#a0a9af', ROUTE = '#bcc4ca', ARROW = '#a3acb3', TINT = ['#fdebe9', '#e9f6ea', '#e9effd'], GREY = '#f2f4f5', SOLID = '#f7f4ec';
@@ -66,21 +66,23 @@ export function place(c: C2, it: Item, w: number, h: number) { c.translate(it.x,
 const minis = new Map<string, HTMLCanvasElement>(); export const forget = () => minis.clear();
 function mini(p: Plan, lib: Library) { let m = minis.get(p.id); if (m) return m; m = document.createElement('canvas'); const z = 26, c = m.getContext('2d')!; m.width = p.W * z; m.height = p.H * z; minis.set(p.id, m); c.scale(z, z); plan(c, p, lib, .05, true); return m; }
 /** Puerta de una pieza: hueca al entrar, llena al salir. */
-function port(c: C2, x: number, y: number, d: number, out: boolean, z: number, lw: number) { const [u, v] = DIR[d]; c.beginPath(); c.moveTo(x + u * z, y + v * z); c.lineTo(x - u * z * .7 - v * z * .9, y - v * z * .7 + u * z * .9); c.lineTo(x - u * z * .7 + v * z * .9, y - v * z * .7 - u * z * .9); c.closePath(); c.fillStyle = out ? ARROW : '#fff'; c.strokeStyle = ARROW; c.lineWidth = lw; c.fill(); c.stroke(); }
+export function port(c: C2, x: number, y: number, d: number, out: boolean, z: number, lw: number, col = '') { const [u, v] = DIR[d]; c.beginPath(); c.moveTo(x + u * z, y + v * z); c.lineTo(x - u * z * .7 - v * z * .9, y - v * z * .7 + u * z * .9); c.lineTo(x - u * z * .7 + v * z * .9, y - v * z * .7 - u * z * .9); c.closePath(); c.fillStyle = col || (out ? ARROW : '#fff'); c.strokeStyle = col || ARROW; c.lineWidth = lw; c.fill(); c.stroke(); }
+/** Dónde van las dos flechas de una pieza, y entre qué baldosa y sentido está cada conexión. */
+export function ports(it: Item, lib: Library) {
+  const s = spec(it, lib); if (!s.in || !s.out) return []; const i = (s.inD + it.r) % 4, o = (s.outD + it.r) % 4, one = s.in.join() === s.out.join() && (i + 2) % 4 === o, k = one ? LANE : 0, z = one ? .075 : .09;
+  return ([[s.in, i, -1, false], [s.out, o, 1, true]] as const).map(([t, d, e, out]) => { const [x, y] = turn(it, s, t as [number, number]), [u, v] = DIR[d]; return { x: x + .5 + u * .42 * e - v * k, y: y + .5 + v * .42 * e + u * k, d, out, z, cx: x, cy: y }; });
+}
 export function piece(c: C2, it: Item, lib: Library, lw: number, o: { bad?: boolean; lift?: boolean } = {}) {
   const s = spec(it, lib); c.save(); place(c, it, s.w, s.h); if (it.f) { c.translate(s.w, 0); c.scale(-1, 1); } c.lineCap = 'round'; c.lineJoin = 'round'; if (o.lift) { c.shadowColor = '#25292d33'; c.shadowBlur = 12; c.shadowOffsetY = 3; }
   c.fillStyle = o.bad ? '#f9d5d2' : s.el ? tint(s.el) : '#fff'; c.beginPath(); c.roundRect(.07, .07, s.w - .14, s.h - .14, .18); c.fill(); c.shadowColor = 'transparent'; c.lineWidth = lw; c.strokeStyle = s.el ? EDGE : '#8b949b'; c.stroke();
   if (s.el) { c.lineWidth = lw; c.strokeStyle = ICON; c.save(); c.translate(s.w * .09, s.h * .09); c.scale(.82, .82); furniture(c, s.el.icon, s.w, s.h); c.restore(); }
   else { c.save(); c.clip(); c.globalAlpha = .75; c.drawImage(mini(s.plan!, lib), .16, .16, s.w - .32, s.h - .32); c.restore(); }
   c.restore();
-  if (s.in && s.out) { const a = turn(it, s, s.in), b = turn(it, s, s.out), i = (s.inD + it.r) % 4, z = (s.outD + it.r) % 4; const k = s.in.join() === s.out.join() && (i + 2) % 4 === z ? LANE : 0; port(c, a[0] + .5 - DIR[i][0] * .42 - DIR[i][1] * k, a[1] + .5 - DIR[i][1] * .42 + DIR[i][0] * k, i, false, .1, lw); port(c, b[0] + .5 + DIR[z][0] * .42 - DIR[z][1] * k, b[1] + .5 + DIR[z][1] * .42 + DIR[z][0] * k, z, true, .1, lw); }
+  for (const q of ports(it, lib)) port(c, q.x, q.y, q.d, q.out, q.z, lw);
 }
-/** Rombo de una decisión: tapa el cruce, y es mayor si llega alguna línea doble. */
-export const rhomb = (p: Plan, q: number) => lanes(p, q) ? .3 : .2;
-export function diamond(c: C2, x: number, y: number, r: number) { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); }
 /** Rutas: líneas finas en ángulo recto; doble donde se va y se vuelve, cada sentido por su derecha. */
 export function lines(c: C2, p: Plan, lib: Library, lw: number, small = false) {
-  const g = grid(p, lib), heads: [number, number, number][] = [], forks: [number, number, number][] = [], door = p.type !== 'barrio', J = door && joined(p);
+  const g = grid(p, lib), heads: [number, number, number][] = [], forks: [number, number][] = [], door = p.type !== 'barrio', J = door && joined(p);
   c.lineCap = 'round'; c.lineJoin = 'miter'; c.lineWidth = small ? .1 : Math.max(.03, lw * 1.15); c.strokeStyle = ROUTE; c.beginPath();
   for (let q = 0; q < p.out.length; q++) {
     if (g[q]) continue; const x = q % p.W + .5, y = Math.floor(q / p.W) + .5, outs = branches(p, q).filter(o => p.out[q] & 1 << o || into(p, q)), ins = arrivals(p, q).filter(i => p.out[q] || q === p.exit && door || into(p, q)); if (!outs.length && !ins.length) continue;
@@ -92,18 +94,18 @@ export function lines(c: C2, p: Plan, lib: Library, lw: number, small = false) {
       c.lineTo(Z, T); if (i === o && sides.size === 2 && k === m && (Math.floor(x) + Math.floor(y)) % 2 === 0) heads.push([(X + Z) / 2, (Y + T) / 2, o]);
     }
     if (!ins.length) for (const o of outs) { c.moveTo(x, y); c.lineTo(x + DIR[o][0] * .5, y + DIR[o][1] * .5); } if (!outs.length) for (const i of ins) { c.moveTo(x - DIR[i][0] * .5, y - DIR[i][1] * .5); c.lineTo(x, y); }
-    if (sides.size > 2) for (const o of outs) { const m = pair(o), [u, v] = DIR[o]; heads.push([x + u * .42 - v * m, y + v * .42 + u * m, o]); } if (fork(p, q)) forks.push([x, y, rhomb(p, q)]);
+    if (sides.size > 2) for (const o of outs) { const m = pair(o), [u, v] = DIR[o]; heads.push([x + u * .42 - v * m, y + v * .42 + u * m, o]); } if (fork(p, q)) forks.push([x, y]);
   } c.stroke(); if (small) return;
-  c.strokeStyle = ARROW; c.lineWidth = Math.max(.03, lw * 1.15); c.beginPath(); const z = .07; for (const [x, y, d] of heads) { const [u, v] = DIR[d]; c.moveTo(x - u * z - v * z, y - v * z + u * z); c.lineTo(x + u * z * .5, y + v * z * .5); c.lineTo(x - u * z + v * z, y - v * z - u * z); } c.stroke();
-  for (const [x, y, r] of forks) { diamond(c, x, y, r); c.fillStyle = '#fff'; c.strokeStyle = '#7d878f'; c.lineWidth = lw * 1.2; c.fill(); c.stroke(); }
+  c.strokeStyle = ARROW; c.lineWidth = Math.max(.02, lw * .9); c.beginPath(); const z = .042; for (const [x, y, d] of heads) { const [u, v] = DIR[d]; c.moveTo(x - u * z - v * z, y - v * z + u * z); c.lineTo(x + u * z * .5, y + v * z * .5); c.lineTo(x - u * z + v * z, y - v * z - u * z); } c.stroke();
+  for (const [x, y] of forks) { c.beginPath(); c.arc(x, y, LANE, 0, 7); c.fillStyle = '#fff'; c.strokeStyle = '#7d878f'; c.lineWidth = lw * 1.2; c.fill(); c.stroke(); }
 }
 /** Centro de las puertas del plano, por fuera del borde. */
 export function doors(p: Plan): { x: number; y: number; d: number; out: boolean }[] {
-  const at = (q: number, d: number, s: number, k: number) => { const [u, v] = DIR[d]; return { x: q % p.W + .5 + u * s * .74 - v * k, y: Math.floor(q / p.W) + .5 + v * s * .74 + u * k, d }; }, k = joined(p) ? LANE + .04 : 0; return [{ ...at(p.in, p.inD || 0, -1, k), out: false }, { ...at(p.exit, p.outD || 0, 1, k), out: true }];
+  const at = (q: number, d: number, s: number, k: number) => { const [u, v] = DIR[d]; return { x: q % p.W + .5 + u * s * .74 - v * k, y: Math.floor(q / p.W) + .5 + v * s * .74 + u * k, d }; }, k = joined(p) ? LANE + .03 : 0; return [{ ...at(p.in, p.inD || 0, -1, k), out: false }, { ...at(p.exit, p.outD || 0, 1, k), out: true }];
 }
 export function plan(c: C2, p: Plan, lib: Library, lw: number, small = false, skip = 0) {
   if (small) { c.fillStyle = '#fff'; c.fillRect(0, 0, p.W, p.H); } lines(c, p, lib, lw, small); for (const it of p.items) if (it.id !== skip) piece(c, it, lib, lw);
-  if (!small && p.type !== 'barrio') for (const q of doors(p)) port(c, q.x, q.y, q.d, q.out, joined(p) ? .13 : .16, lw);
+  if (!small && p.type !== 'barrio') for (const q of doors(p)) port(c, q.x, q.y, q.d, q.out, joined(p) ? .1 : .14, lw);
 }
 export function figure(c: C2, ty: Shape, x: number, y: number, r: number) {
   c.beginPath(); if (ty === 'circulo') c.arc(x, y, r, 0, 7); else if (ty === 'cuadrado') c.rect(x - r * .88, y - r * .88, r * 1.76, r * 1.76);
