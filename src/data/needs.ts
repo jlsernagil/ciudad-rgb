@@ -1,11 +1,14 @@
-// Los tres colores siguen siendo salud, felicidad y dinero. Cada uno es la media de sus necesidades.
+// Tres colores. Salud y felicidad son la media de sus cuatro necesidades; el dinero es solo dinero.
+// La salud no se gasta sola: sigue poco a poco a la comida, la vitalidad y la higiene. El deporte la sube y la enfermedad la merma.
 export const NEEDS = {
-  comida: { n: 'Comida', c: 0, loss: 6 }, sed: { n: 'Sed', c: 0, loss: 8 }, sueno: { n: 'Sueño', c: 0, loss: 5.5 }, bano: { n: 'Baño', c: 0, loss: 11 }, higiene: { n: 'Higiene', c: 0, loss: 4.5 }, forma: { n: 'Forma', c: 0, loss: 2 }, cura: { n: 'Curación', c: 0, loss: 1 },
+  comida: { n: 'Comida', c: 0, loss: 6 }, vitalidad: { n: 'Vitalidad', c: 0, loss: 5.5 }, higiene: { n: 'Higiene', c: 0, loss: 6 }, salud: { n: 'Salud', c: 0, loss: 0 },
   ocio: { n: 'Ocio', c: 1, loss: 5 }, compania: { n: 'Compañía', c: 1, loss: 3 }, calma: { n: 'Calma', c: 1, loss: 3 }, cultura: { n: 'Cultura', c: 1, loss: 1.5 },
-  ahorro: { n: 'Ahorro', c: 2, loss: 3 }, formacion: { n: 'Formación', c: 2, loss: 1 }, imagen: { n: 'Imagen', c: 2, loss: 4 }
+  dinero: { n: 'Dinero', c: 2, loss: 3 }
 } as const;
 export type Need = keyof typeof NEEDS;
 export const KEYS = Object.keys(NEEDS) as Need[];
 export type Levels = Record<Need, number>;
 export const COLORS = ['Salud', 'Felicidad', 'Dinero'];
+/** Necesidades retiradas y la que las sustituye, para las reglas guardadas. */
+export const RENAMED: Record<string, Need> = { sueno: 'vitalidad', sed: 'comida', bano: 'higiene', imagen: 'higiene', forma: 'salud', cura: 'salud', formacion: 'cultura', ahorro: 'dinero' };
 export const rgb = (n: Levels): [number, number, number] => [0, 1, 2].map(c => { const k = KEYS.filter(q => NEEDS[q].c === c); return k.reduce((a, q) => a + n[q], 0) / k.length; }) as [number, number, number];

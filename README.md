@@ -26,9 +26,9 @@ Juego de optimización minimalista. Colocas elementos, los unes con líneas de u
 
 | Color | Es la media de |
 |---|---|
-| Rojo, salud | comida, sed, sueño, baño, higiene, forma, curación |
+| Rojo, salud | comida, vitalidad, higiene, salud |
 | Verde, felicidad | ocio, compañía, calma, cultura |
-| Azul, dinero | ahorro, formación, imagen |
+| Azul, dinero | dinero |
 
 ## Las escalas
 

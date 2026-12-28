@@ -28,6 +28,10 @@ El motor trabaja con estados: baldosa y sentido con el que se llega (`baldosa * 
 
 La entrada y la salida del plano (`in`/`inD`, `exit`/`outD`) pueden estar en cualquier punto del borde. Si coinciden (`joined`), es una puerta única, y la pieza se conecta con una línea doble.
 
+## Salud y enfermedad
+
+`salud` no se gasta sola: se acerca despacio a la media de comida, vitalidad y higiene. El deporte la sube. Estar enfermo es una condición (`Person.ill`, gravedad de 0 a 100) que la merma mientras dura; aparece más si se descuidan las otras tres y pasa sola en unos días. Los elementos con `cure` quitan gravedad y solo los usan los enfermos.
+
 ## Cuánto dura cada cosa
 
 `stay` distingue tres casos: tiempo fijo (inodoro, ducha, comer, un turno de trabajo), hasta quedar satisfecho (`meta`: el sofá, la lectura o el gimnasio, según lo que falte) y hasta que suena el despertador (`Plan.wake`). En casa, quien ya está satisfecho sigue descansando si no hay nada más que hacer ni nadie espera el sitio.
@@ -42,7 +46,7 @@ Quien no necesita un elemento de su línea lo rodea por el borde (`Person.skip`)
 
 `decide` se llama solo al salir de una baldosa. Con una salida no hay nada que decidir. Con varias, puntúa cada pieza alcanzable: puntos útiles según la necesidad y la hora, menos distancia y cola.
 
-`Plan.rules` guarda los árboles de decisión: por intersección y salida, una condición como `falta:sueno`, `lleva:plato`, `hora:noche`, `libre`, `salir` o `resto`. Si ninguna se cumple, se decide por necesidad.
+`Plan.rules` guarda los árboles de decisión: por intersección y salida, una condición como `falta:vitalidad`, `lleva:plato`, `hora:noche`, `enfermo`, `libre`, `salir` o `resto`. Si ninguna se cumple, se decide por necesidad.
 
 ## Unir
 

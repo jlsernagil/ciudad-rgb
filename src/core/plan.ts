@@ -1,7 +1,7 @@
 // Plano: una rejilla con elementos y líneas de un solo sentido.
 // Un sistema es un plano ya medido que se coloca dentro de otro como si fuera un elemento.
 import { ELEMENTS, MERGED, isTable, tune, type Element } from '../data/elements.ts';
-import type { Levels, Need } from '../data/needs.ts';
+import { RENAMED, type Levels, type Need } from '../data/needs.ts';
 
 export type PlanType = 'estancia' | 'vivienda' | 'servicio' | 'barrio';
 export interface Item { id: number; t?: string; sys?: string; x: number; y: number; r: number; n?: number;
@@ -14,6 +14,8 @@ export interface Profile {
   /** Por necesidad: puntos que cubre y minutos que cuesta, colas incluidas. */
   offers: Partial<Record<Need, { g: number; t: number }>>;
   req?: string; give?: string;
+  /** Puntos de enfermedad que quita de media a un enfermo. */
+  cure?: number;
   /** Porcentaje del tiempo en uso, andando y en cola. */
   split: [number, number, number]; stay: number; rounds: number;
   /** Viviendas y barrios: nivel medio de cada necesidad, retrasos y horas libres. */
@@ -93,7 +95,7 @@ export function snap(p: Plan, it: Item, lib: Library) {
 /** Gira las piezas de una baldosa para que miren en el sentido de su línea. */
 export function orient(p: Plan, lib: Library) { for (const it of p.items) { const s = spec(it, lib); if (!s.el || s.solid || s.h > 1) continue; const c = it.y * p.W + it.x, m = p.out[s.w > 1 ? c + 1 : c] | p.out[c]; if (s.w > 1) { if (it.r % 2 === 0) it.r = m & 4 ? 2 : 0; } else for (let d = 0; d < 4; d++) if (m & 1 << d) { it.r = d; break; } } }
 /** Cambia los elementos retirados del catálogo por su equivalente. */
-export function upgrade(p: Plan) { let n = 0; for (const it of p.items) { const q = it.t && MERGED[it.t]; if (!q) continue; it.t = q[0]; if (q[1]) it.m = q[1]; n++; } if (n) p.stale = true; return n; }
+export function upgrade(p: Plan) { let n = 0; for (const r of Object.values(p.rules || {})) for (const d of Object.keys(r)) { const [t, k] = r[+d].split(':'); if (t === 'falta' && RENAMED[k]) { r[+d] = `falta:${RENAMED[k]}`; n++; } } for (const it of p.items) { const q = it.t && MERGED[it.t]; if (!q) continue; it.t = q[0]; if (q[1]) it.m = q[1]; n++; } if (n) p.stale = true; return n; }
 export function erase(p: Plan, c: number) { p.out[c] = 0; for (let d = 0; d < 4; d++) { const o = step(p, c, (d + 2) % 4); if (o >= 0) p.out[o] &= ~(1 << d); } }
 /** Tras quitar o mover piezas, elimina las líneas que han quedado sobre partes que no se pisan. */
 export function clean(p: Plan, lib: Library) {

@@ -26,7 +26,7 @@ test('una intersección admite cualquier combinación de entradas y salidas', ()
   for (let i = 1; i < 16; i++) for (let o = 1; o < 16; o++) { p.out.fill(0); for (let d = 0; d < 4; d++) { if (i & 1 << d) assert.ok(link(p, side(d), (d + 2) % 4, g)); if (o & 1 << d) assert.ok(link(p, C, d, g)); } const a = arrivals(p, C); assert.equal(a.length, [0, 1, 2, 3].filter(d => i & 1 << d).length); assert.equal(p.out[C], o); for (const d of a) { const w = ways(p, C, d); assert.ok(w.length, `${i}/${o}`); if (o & ~(1 << (d + 2) % 4)) assert.ok(!w.includes((d + 2) % 4), 'no se da la vuelta si puede seguir'); } }
 });
 test('por una línea doble se cruzan sin estorbarse y en el cruce nadie se queda atascado', () => {
-  const l = lib(), p = draw('p', 'p', 'servicio', 9, 9, [['fuente-de-agua', 4, 0], ['inodoro', 4, 8], ['cafetera', 8, 4, 1]], ['0,4 7r', '7,4 7l', '4,4 3u', '4,1 3d', '4,4 3d', '4,7 3u', '4,1 l', '3,1 u2r', '5,0 dl', '4,7 l', '3,7 d2r', '5,8 ul', '7,4 u', '7,3 r', '8,3 2d', '8,5 lu'], l, [0, 4]), s = new Sim(p, l); assert.deepEqual(s.missing, []); let meet = 0;
+  const l = lib(), p = draw('p', 'p', 'servicio', 9, 9, [['fuente-de-agua', 4, 0], ['inodoro', 4, 8], ['columpio', 8, 4, 1]], ['0,4 7r', '7,4 7l', '4,4 3u', '4,1 3d', '4,4 3d', '4,7 3u', '4,1 l', '3,1 u2r', '5,0 dl', '4,7 l', '3,7 d2r', '5,8 ul', '7,4 u', '7,3 r', '8,3 2d', '8,5 lu'], l, [0, 4]), s = new Sim(p, l); assert.deepEqual(s.missing, []); let meet = 0;
   run(s, 1500, () => { alone(s, 'cruce'); const at = new Set(s.people.filter(q => q.st !== 'fuera').map(q => q.s)); for (const c of at) if (at.has((c >> 2) * 4 + (c % 4 + 2) % 4)) meet++; }); assert.ok(meet > 50, `se cruzan: ${meet}`); const a = s.rounds; run(s, 600, () => {}); assert.ok(s.rounds > a + 5, `sigue fluyendo: ${a} -> ${s.rounds}`); for (const n of s.nodes) assert.ok(n.uses > 20, `${n.name}: ${n.uses}`);
 });
 test('se entra y se sale por la misma puerta, esté en el lado que esté', () => {
@@ -45,7 +45,7 @@ test('a una pieza se entra por su entrada y se sale por su salida', () => {
 test('dos piezas alineadas se conectan solas', () => { const l = lib(), p = line([], ['0,3 r'], l); p.out.fill(0); const a = { id: 1, t: 'nevera', x: 4, y: 3, r: 0 }, b = { id: 2, t: 'microondas', x: 5, y: 3, r: 0 }; p.items.push(a); snap(p, a, l); p.items.push(b); snap(p, b, l); assert.equal(p.out[34], 1); });
 test('el árbol de decisión manda sobre la necesidad', () => {
   const l = lib(), p = line([['inodoro', 5, 2], ['fuente-de-agua', 5, 4]], ['0,3 9r', '3,3 u5rd', '3,3 d5ru'], l), via = (rules?: Plan['rules']) => { p.rules = rules; const s = new Sim(p, l); let up = 0, down = 0; run(s, 300, () => { for (const q of s.people) if (q.st === 'anda' && q.c === 33 && q.q < .3) { if (q.to === 23) up++; if (q.to === 43) down++; } }); return [up, down]; };
-  const free = via(); assert.ok(free[0] > 0 && free[1] > 0); const all = via({ 33: { 1: 'hora:noche', 3: 'resto' } }); assert.ok(all[0] > 0 && all[1] === 0, `${all}`); const thirst = via({ 33: { 1: 'falta:sed', 0: 'resto' } }); assert.ok(thirst[1] > 0 && thirst[0] === 0, `${thirst}`);
+  const free = via(); assert.ok(free[0] > 0 && free[1] > 0); const all = via({ 33: { 1: 'hora:noche', 3: 'resto' } }); assert.ok(all[0] > 0 && all[1] === 0, `${all}`); const thirst = via({ 33: { 1: 'falta:comida', 0: 'resto' } }); assert.ok(thirst[1] > 0 && thirst[0] === 0, `${thirst}`);
 });
 test('una sola plaza en la línea detiene a todos; en paralelo fluye', () => {
   const l = lib(), a = line([['banco-de-jardin', 3, 2]], ['0,3 9r'], l); a.items[0] = { id: 1, t: 'sillon', x: 4, y: 3, r: 0 }; const b = line([['sillon', 4, 2], ['sillon', 5, 2], ['sillon', 6, 2]], ['0,3 9r', '4,3 2u4r2d', '5,3 2u', '6,3 2u'], l); measure(a, l); measure(b, l); assert.ok(b.prof!.perHour > a.prof!.perHour * 1.8, `${a.prof!.perHour} frente a ${b.prof!.perHour}`);
@@ -55,14 +55,17 @@ test('para comer hace falta la cadena entera y una mesa', () => {
   assert.ok(eats(all)); assert.ok(!eats(all.filter(i => i[0] !== 'mesa')), 'sin mesa no'); assert.ok(line(all, ['0,3 9r'], l)); const p = line(all.slice(2), ['0,3 9r'], l); measure(p, l); assert.equal(p.prof!.req, 'plato', 'sin cocina, hay que traer el plato'); const q = line(all.slice(0, 2), ['0,3 9r'], l); measure(q, l); assert.equal(q.prof!.give, 'plato', 'una cocina sola entrega platos');
 });
 test('en la intersección se decide por necesidad', () => {
-  const l = lib(), p = line([['inodoro', 4, 2], ['fuente-de-agua', 4, 4]], ['0,3 9r', '3,3 u3rd', '3,3 d3ru'], l), s = new Sim(p, l); let ok = 0, bad = 0; run(s, 600, () => { for (const q of s.people) if (q.st === 'usa' && q.k > q.T - .15) { const k = q.at!.el!.id === 'inodoro' ? 'bano' : 'sed'; if (q.n[k] < 75) ok++; else bad++; } }); assert.ok(ok > 50 && bad < ok * .06, `${ok} / ${bad}`);
+  const l = lib(), p = line([['inodoro', 4, 2], ['fuente-de-agua', 4, 4]], ['0,3 9r', '3,3 u3rd', '3,3 d3ru'], l), s = new Sim(p, l); let ok = 0, bad = 0; run(s, 600, () => { for (const q of s.people) if (q.st === 'usa' && q.k > q.T - .15) { const k = q.at!.el!.id === 'inodoro' ? 'higiene' : 'comida'; if (q.n[k] < 75) ok++; else bad++; } }); assert.ok(ok > 50 && bad < ok * .06, `${ok} / ${bad}`);
 });
 test('unir conserva lo que hace el grupo y lo convierte en una pieza', () => {
-  const l = lib(), p = line([['inodoro', 2, 3], ['ducha', 3, 3, 0, 0, 4], ['lavabo', 4, 3], ['sillon', 7, 3]], ['0,3 9r'], l), g = group(p, l, [2, 2, 4, 3], 's', 'Aseo'); assert.ok(typeof g !== 'string'); if (typeof g === 'string') return; l.s = g.sys; measure(g.sys, l); assert.ok(g.sys.prof!.offers.bano && g.sys.prof!.offers.higiene); assert.equal(g.next.items.length, 2); measure(p, l); measure(g.next, l); assert.ok(g.next.prof!.offers.bano, 'el conjunto sigue cubriendo el baño'); assert.ok(Math.abs(g.next.prof!.perHour - p.prof!.perHour) < p.prof!.perHour * .5, `${p.prof!.perHour} frente a ${g.next.prof!.perHour}`);
+  const l = lib(), p = line([['inodoro', 2, 3], ['ducha', 3, 3, 0, 0, 4], ['lavabo', 4, 3], ['sillon', 7, 3]], ['0,3 9r'], l), g = group(p, l, [2, 2, 4, 3], 's', 'Aseo'); assert.ok(typeof g !== 'string'); if (typeof g === 'string') return; l.s = g.sys; measure(g.sys, l); assert.ok(g.sys.prof!.offers.higiene && g.sys.prof!.offers.higiene); assert.equal(g.next.items.length, 2); measure(p, l); measure(g.next, l); assert.ok(g.next.prof!.offers.higiene, 'el conjunto sigue cubriendo el baño'); assert.ok(Math.abs(g.next.prof!.perHour - p.prof!.perHour) < p.prof!.perHour * .5, `${p.prof!.perHour} frente a ${g.next.prof!.perHour}`);
   assert.equal(typeof group(p, l, [0, 3, 3, 3], 'x', 'x'), 'string', 'no puede incluir la entrada');
 });
-test('mejorar un sistema mejora lo que lo contiene', () => {
-  const l = lib(); l.p = line([['bano', 3, 2]], ['0,3 3r', '7,3 2r'], l); measure(l.p, l); const a = l.p.prof!.perHour, w = l.bano.items.find(i => i.t === 'ducha')!; l.bano.items = l.bano.items.filter(i => i !== w); refresh('bano', l); assert.ok(l.p.prof!.perHour > a, `${a} -> ${l.p.prof!.perHour}`);
+test('cambiar un sistema cambia lo que lo contiene', () => {
+  const l = lib(); l.p = line([['bano', 3, 2]], ['0,3 3r', '7,3 2r'], l); measure(l.p, l); const a = l.p.prof!.perHour, w = l.bano.items.find(i => i.t === 'ducha')!; w.m = 20; refresh('bano', l); assert.ok(l.p.prof!.perHour < a * .8, `con duchas de 20 min: ${a} -> ${l.p.prof!.perHour}`);
+});
+test('el inodoro y el lavabo ayudan, pero para estar limpio hace falta la ducha', () => {
+  const l = lib(), go = (t: string) => { const s = new Sim(line([[t, 4, 3]], ['0,3 9r'], l), l); let m = 0; run(s, 300, () => { for (const p of s.people) if (p.st === 'usa') m = Math.max(m, p.n.higiene); }); return m; }; assert.ok(go('inodoro') <= 75.5); assert.ok(go('ducha') > 80);
 });
 test('en casa se cena, se duerme y se sale a trabajar', () => { const s = new Sim(base.estudio, base, 1); run(s, DAY * .7); const d = s.people[0].log.map(e => e[1]).join('|'); assert.match(d, /Se levanta/); assert.match(d, /Sale/); });
 test('cada elemento retiene a la persona el tiempo que necesita', () => {
@@ -76,13 +79,22 @@ test('quien no tiene sueño no se acuesta ni toma la rama de la cama', () => {
   run(s, DAY * 4, () => { const a = s.people[0]; if (a.c >= 0 && a.st !== 'fuera' && s.at[a.c]?.el && s.hour > 7 && s.hour < 20.4) { if (a.st === 'usa') naps++; else bed++; } }); assert.equal(bed, 0, 'no pasa por la cama'); assert.equal(naps, 0);
 });
 test('una regla «le falta sueño» le manda a la cama también de día', () => {
-  const l = lib(), q = line([['cama-individual', 5, 0]], ['0,3 9r', '3,3 2u5r2d'], l, 10, 'vivienda'); q.rules = { 33: { 3: 'falta:sueno', 0: 'resto' } }; const s = new Sim(q, l, 1); s.people[0].n.sueno = 30; let T = 0; run(s, 120, () => { const a = s.people[0]; if (a.st === 'usa') T = a.T; }); assert.equal(T, 90, 'una siesta');
+  const l = lib(), q = line([['cama-individual', 5, 0]], ['0,3 9r', '3,3 2u5r2d'], l, 10, 'vivienda'); q.rules = { 33: { 3: 'falta:vitalidad', 0: 'resto' } }; const s = new Sim(q, l, 1); s.people[0].n.vitalidad = 30; let T = 0; run(s, 120, () => { const a = s.people[0]; if (a.st === 'usa') T = a.T; }); assert.equal(T, 90, 'una siesta');
 });
 test('más tiempo de ducha da más higiene, cada vez menos por minuto', () => {
-  const d = ELEMENTS.ducha, g = [4, 8, 15].map(m => tune(d, m).eff.higiene!); assert.ok(g[0] < g[1] && g[1] < g[2] && g[2] <= 100, String(g)); assert.ok(g[1] / 8 > g[2] / 15 && g[0] / 4 > g[1] / 8); assert.equal(tune(ELEMENTS['banco-de-trabajo'], 60).eff.ahorro, 19, 'el sueldo va por minuto');
+  const d = ELEMENTS.ducha, g = [4, 8, 15].map(m => tune(d, m).eff.higiene!); assert.ok(g[0] < g[1] && g[1] < g[2] && g[2] <= 100, String(g)); assert.ok(g[1] / 8 > g[2] / 15 && g[0] / 4 > g[1] / 8); assert.equal(tune(ELEMENTS['banco-de-trabajo'], 60).eff.dinero, 19, 'el sueldo va por minuto');
   const l = lib(), a = line([['ducha', 4, 3, 0, 0, 3]], ['0,3 9r'], l), b = line([['ducha', 4, 3, 0, 0, 15]], ['0,3 9r'], l); measure(a, l); measure(b, l); assert.ok(a.prof!.perHour > b.prof!.perHour * 2); assert.ok(b.prof!.offers.higiene!.g > a.prof!.offers.higiene!.g + 20);
 });
 test('los planos antiguos cambian los elementos retirados', () => { const l = lib(), p = line([['ducha', 4, 3]], ['0,3 9r'], l); p.items[0].t = 'ducha-rapida'; assert.equal(upgrade(p), 1); assert.equal(p.items[0].t, 'ducha'); assert.equal(p.items[0].m, 4); for (const [k, [to]] of Object.entries(MERGED)) assert.ok(!ELEMENTS[k] && ELEMENTS[to]); });
+test('la enfermedad merma la salud y la consulta la cura', () => {
+  const s = new Sim(base.estudio, base, 1), t = new Sim(base.estudio, base, 1); s.people[0].ill = 90; for (const x of [s, t]) x.people[0].n.salud = 70; run(s, DAY); run(t, DAY); assert.ok(s.people[0].n.salud < t.people[0].n.salud - 15, `${s.people[0].n.salud} / ${t.people[0].n.salud}`); assert.ok(s.people[0].ill < 70, 'va pasando sola');
+  const c = base.consultorio.prof!; assert.ok(c.cure! > 40, `cura ${c.cure}`); const l = lib(), v = new Sim(line([['consulta-general', 4, 3]], ['0,3 9r'], l), l); let well = 0; run(v, 400, () => { for (const p of v.people) if (p.st === 'usa' && !p.ill) well++; }); assert.equal(well, 0, 'los sanos no van al médico');
+});
+test('el gimnasio sube la salud', () => { assert.ok(ELEMENTS['cinta-de-correr'].eff.salud! >= 30); assert.equal(ELEMENTS['cinta-de-correr'].cure, undefined); });
+test('con el recorrido incompleto también entra gente, y se marca dónde se corta', () => {
+  const l = lib(), p = draw('p', 'p', 'vivienda', 9, 7, [['inodoro', 2, 3]], ['0,3 5r'], l, [0, 3]), s = new Sim(p, l, 1); assert.ok(s.missing.length && s.runs); run(s, 60); const a = s.people[0]; assert.equal(a.c, 32); assert.equal(s.doing(a), 'no puede seguir'); assert.deepEqual(s.cuts, [32]); measure(p, l); assert.equal(p.prof, null);
+});
+test('las reglas guardadas pasan a las necesidades nuevas', () => { const l = lib(), p = line([], ['0,3 9r', '3,3 u5rd'], l); p.rules = { 33: { 3: 'falta:sueno', 0: 'lleva:plato' } }; upgrade(p); assert.deepEqual(p.rules, { 33: { 3: 'falta:vitalidad', 0: 'lleva:plato' } }); });
 test('en un barrio cada uno duerme en su casa', () => { const s = new Sim(base.barrio, base); run(s, 21 * 60); for (const p of s.people) assert.ok(p.st === 'dentro' && p.at!.it.id === p.home, `${p.name}: ${p.st}`); });
 test('todos los encargos se pueden cumplir', () => {
   for (const t of TASKS) { let why = '', ok = false; for (let i = 0; i < 6 && !ok; i++) { const l = lib(), p = structuredClone(SOLUTIONS[t.id](l)); if (t.elements.length) for (const it of p.items) if (it.t) assert.ok(t.elements.includes(it.t), `${t.id}: ${it.t} no está permitido`); measure(p, l, t.people); const c = { plan: p, prof: p.prof, cost: cost(p, l), area: area(p, l) }, bad = t.goals.filter(g => !g.ok(c)).map(g => g.text); ok = !bad.length; why = `${bad.join('; ')} ${p.why}`; } assert.ok(ok, `${t.id}: ${why}`); }
