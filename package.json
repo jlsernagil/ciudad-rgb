@@ -1,0 +1,21 @@
+{
+  "name": "ciudad-rgb",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Simulador de ciudad en tres escalas: interior, complejo y ciudad.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc --noEmit",
+    "bench": "node scripts/bench.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
