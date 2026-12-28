@@ -7,14 +7,21 @@ export type Port = [c: number, r: number, dx: number, dy: number, t: 'in' | 'out
 
 interface Shape { id: string; name: string; desc: string; w: number; h: number; ports: Port[]; tint: string; cost: number }
 
-/** Sala: la pieza más pequeña. Se coloca dentro de un edificio. */
-export interface Room extends Shape {
+/** Necesidades de una persona, de 0 (urgente) a 100 (cubierta). */
+export type Need = 'comida' | 'sueno' | 'bano' | 'higiene' | 'ocio';
+export type Needs = Record<Need, number>;
+
+/** Elemento: la pieza más pequeña. Ocupa baldosas de una sala y resuelve algo concreto. */
+export interface Element extends Shape {
   role: string; t: number; eff: RGB; seats: [number, number][]; furn: string;
-  /** Fila (en celdas) del pasillo interno de la sala. */
-  spine: number;
   /** Valor producido por uso; se reparte entre salario e impuesto. */
   pay?: number;
+  need?: Partial<Needs>;
 }
+/** Tipo de sala: qué elementos admite. */
+export interface RoomType { id: string; name: string; desc: string; tint: string; allows: string[]; w: number; h: number }
+/** Sala colocada: un grupo de baldosas con forma de rectángulo, L o T. w y h son antes de girar. */
+export interface Room { id: number; t: string; x: number; y: number; w: number; h: number; s: 0 | 1 | 2; r: number }
 /** Paso del recorrido: qué papel se visita, cuántas veces y con qué probabilidad. */
 export interface Step { role: string; n?: number; p?: number }
 
@@ -23,10 +30,12 @@ export interface Kind extends Shape {
   level: 'edificio' | 'complejo';
   role: string;
   steps: Step[];
-  /** Qué se puede colocar dentro: ids de salas (edificio) o de edificios (complejo). */
+  /** Qué se puede colocar dentro: tipos de sala (edificio) o edificios (complejo). */
   parts: string[];
-  /** Diseño inicial: columnas de piezas, de la entrada a la salida. */
-  base: string[][];
+  /** Diseño inicial. Complejo: columnas de edificios. Edificio: [tipo de sala, cuántos elementos]. */
+  base: string[][]; rooms: [string, number][];
+  /** Vivienda: se mide viviendo en ella, no con visitas. */
+  home?: boolean;
   energy?: number; food?: number; makes?: Partial<Record<'food' | 'saber' | 'defensa', number>>;
   /** Turistas por día que puede traer. */
   gate?: number;
@@ -41,9 +50,11 @@ export interface Profile {
   t: number; cap: number; perMin: number; eff: RGB; pay: number; price: number;
   /** Porcentaje del tiempo dedicado a servicio, a caminar y a hacer cola. */
   split: RGB; abandon: number; rounds: number;
+  /** Solo viviendas: nivel medio de cada necesidad y nacimientos. */
+  needs?: Needs; births?: number; ill?: number;
 }
 export interface Blueprint {
   id: string; kind: string; name: string; W: number; H: number;
-  items: Item[]; path: number[]; prof: Profile | null; missing: string[]; stale: boolean; seq: number;
+  items: Item[]; path: number[]; rooms: Room[]; doors: number[]; prof: Profile | null; missing: string[]; stale: boolean; seq: number;
 }
 export type Library = Record<string, Blueprint>;

@@ -39,7 +39,9 @@ export class Net {
   }
   cell = (x: number, y: number) => x >= 0 && y >= 0 && x < this.W && y < this.H ? y * this.W + x : -1;
   center = (c: number): [number, number] => [c % this.W + .5, Math.floor(c / this.W) + .5];
-  neighbor(c: number, d: number) { return this.cell(c % this.W + DIR[d][0], Math.floor(c / this.W) + DIR[d][1]); }
+  /** Paredes: pasos cerrados como celda * 4 + dirección. */
+  walls: Set<number> | null = null;
+  neighbor(c: number, d: number) { if (this.walls?.has(c * 4 + d)) return -1; return this.cell(c % this.W + DIR[d][0], Math.floor(c / this.W) + DIR[d][1]); }
   open(c: number, ly: number) { return c >= 0 && this.path[c] > 0 && (ly === 0 || this.roads[this.path[c]].car > 0); }
   speed(c: number, ly: number) { const r = this.roads[this.path[c]]; return r ? (ly ? r.car : r.v) || 1 : 1; }
   private key = (c: number, d: number, ly: number) => (c * 4 + d) * 2 + ly;

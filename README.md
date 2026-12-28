@@ -4,7 +4,7 @@ Simulador de ciudad abstracto y minimalista en tres escalas. Diseñas el interio
 
 | Escala | Qué se coloca | Qué se optimiza |
 |---|---|---|
-| Interior | Salas (triaje, mesas, aulas…) y pasillos | Estancia, colas y aforo |
+| Interior | Salas de baldosas, puertas y elementos (cama, ducha, cocina…) | Necesidades cubiertas, paseos y colas |
 | Complejo | Edificios ya medidos | El recorrido entre ellos |
 | Ciudad | Edificios, complejos, calles y transporte | El día a día de la gente |
 
@@ -16,6 +16,12 @@ El color es su estado: rojo salud, verde felicidad, azul dinero. La forma es su 
 - **Cuadrado:** estudiante.
 - **Triángulo:** militar.
 - **Estrella:** turista. Lo ideal es que se vaya sano, feliz y sin dinero: eso sube la reputación.
+
+## Las necesidades
+
+En casa, cada necesidad la resuelve un elemento distinto: la cama el sueño, el inodoro el baño, la ducha la higiene, y el sofá o la librería el ocio. Comer es una cadena: despensa, cocina y mesa. Si algo falla aparecen estados como hambre, cansancio, suciedad o enfermedad.
+
+Los encargos enseñan todo esto poco a poco, desde una habitación para una persona. Los diseños se guardan y se reutilizan en la ciudad.
 
 ## Puesta en marcha
 

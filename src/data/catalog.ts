@@ -1,58 +1,90 @@
 // Catálogo del juego. Aquí no hay lógica: añadir contenido es añadir datos.
-import type { Citizen, Kind, Port, Room, Transport } from '../core/types.ts';
+import type { Citizen, Element, Kind, Port, RoomType, Transport } from '../core/types.ts';
 
 /** Celdas interiores por cada celda que el edificio ocupa fuera. */
 export const K = 4;
 const LR = (w: number, s: number): Port[] => [[0, s, -1, 0, 'in'], [w - 1, s, 1, 0, 'out']];
-const top = (...xs: number[]): [number, number][] => xs.map(x => [x, .6]);
-const both = (...xs: number[]): [number, number][] => xs.flatMap(x => [[x, .6], [x, 2.4]] as [number, number][]);
-const RED = '#fbdcd8', GREEN = '#d8f0da', BLUE = '#dae4fb', YEL = '#fbf0c8', GREY = '#e9ebed', VIO = '#e6e0f3';
+const RED = '#fbdcd8', GREEN = '#d8f0da', BLUE = '#dae4fb', YEL = '#fbf0c8', GREY = '#e9ebed', VIO = '#e6e0f3', AQUA = '#d5eef2';
 
-const room = (id: string, name: string, desc: string, w: number, h: number, seats: [number, number][], role: string, t: number, eff: Room['eff'], tint: string, cost: number, furn: string, pay = 0): Room =>
-  ({ id, name, desc, w, h, seats, role, t, eff, tint, cost, furn, pay, spine: h - (h > 2 ? 2 : 1), ports: LR(w, h - (h > 2 ? 2 : 1)) });
-
-export const ROOMS: Record<string, Room> = Object.fromEntries([
-  room('recepcion', 'Recepción', 'Registra a quien entra.', 2, 2, top(.6, 1.4), 'recepcion', 1.5, [0, 0, 0], GREY, 20, 'desk'),
-  room('espera', 'Sala de espera', 'Saca las colas del pasillo.', 3, 2, top(.45, 1.15, 1.85, 2.55), 'espera', 0, [0, 0, 0], GREY, 15, 'chair'),
-  room('aseo', 'Aseo', 'Un alivio rápido.', 2, 2, top(.6, 1.4), 'aseo', 2.5, [3, 5, 0], YEL, 15, 'chair'),
-  room('triaje', 'Triaje', 'Primera valoración.', 2, 2, top(.6, 1.4), 'triaje', 3, [6, 0, -3], RED, 30, 'desk'),
-  room('consulta', 'Consulta', 'Diagnóstico y tratamiento.', 3, 2, top(.7, 2.3), 'consulta', 6, [34, 2, -10], RED, 50, 'desk'),
-  room('camas', 'Hospitalización', 'Recuperación larga.', 3, 3, both(.7, 2.3), 'camas', 13, [42, 4, -12], RED, 60, 'bed'),
-  room('barra', 'Barra', 'Se pide y se paga.', 3, 2, top(.7, 2.3), 'barra', 2, [0, 0, -12], BLUE, 25, 'desk'),
-  room('mesas', 'Mesas', 'Se come sentado.', 3, 3, both(.6, 1.5, 2.4), 'mesas', 7, [42, 9, 0], RED, 35, 'table'),
-  room('fichar', 'Control', 'Entrada al turno.', 2, 2, top(.6, 1.4), 'fichar', 1, [0, 0, 0], GREY, 10, 'desk'),
-  room('puestos', 'Puestos', 'Trabajo de taller.', 3, 3, both(.6, 1.5, 2.4), 'puestos', 12, [-9, -8, 0], BLUE, 45, 'bench', 58),
-  room('mesasof', 'Despachos', 'Trabajo de oficina.', 3, 3, both(.7, 2.3), 'mesasof', 12, [-5, -11, 0], BLUE, 60, 'desk', 78),
-  room('bancales', 'Bancales', 'Cultivo.', 3, 3, both(.7, 2.3), 'bancales', 11, [-6, 0, 0], GREEN, 30, 'plant', 42),
-  room('turbina', 'Turbina', 'Genera energía.', 3, 3, both(.7, 2.3), 'turbina', 12, [-8, -7, 0], GREY, 60, 'bench', 60),
-  room('almacen', 'Almacén', 'Entrega del trabajo.', 2, 2, top(.6, 1.4), 'almacen', 2, [-1, 0, 0], GREY, 20, 'chair'),
-  room('pupitres', 'Aula', 'Una clase.', 3, 3, both(.6, 1.5, 2.4), 'pupitres', 11, [-3, -3, 0], VIO, 40, 'desk'),
-  room('jardin', 'Jardín', 'Bancos y sombra.', 3, 3, both(.7, 2.3), 'jardin', 5, [3, 15, 0], GREEN, 20, 'tree'),
-  room('dormitorio', 'Dormitorio', 'Dos camas.', 2, 3, both(1), 'dormitorio', 9, [30, 12, 0], YEL, 25, 'bed'),
-  room('taquilla', 'Taquilla', 'Venta de entradas.', 2, 2, top(.6, 1.4), 'taquilla', 1.5, [0, 0, -12], BLUE, 15, 'desk'),
-  room('butacas', 'Sala de cine', 'Una sesión.', 4, 3, both(.5, 1.5, 2.5, 3.5), 'butacas', 11, [0, 44, 0], GREEN, 70, 'chair'),
-  room('cabinas', 'Cabinas', 'La atracción en sí.', 4, 3, both(.5, 1.5, 2.5, 3.5), 'cabinas', 6, [0, 24, 0], GREEN, 80, 'table'),
-  room('pista', 'Pista', 'Instrucción física.', 4, 3, both(.6, 2, 3.4), 'pista', 10, [4, -6, 0], RED, 50, 'bench', 40),
-  room('mostrador', 'Mostradores', 'Facturación de equipaje.', 3, 2, top(.45, 1.5, 2.55), 'mostrador', 3, [0, -1, 0], GREY, 25, 'desk'),
-  room('arcos', 'Arcos de control', 'Control de seguridad.', 3, 2, top(.7, 2.3), 'arcos', 2.5, [0, -3, 0], GREY, 30, 'bench'),
-  room('anden', 'Andén', 'Subida y bajada.', 4, 3, both(.5, 1.5, 2.5, 3.5), 'anden', 4, [0, 0, 0], GREY, 40, 'chair')
+/** Elemento de w × h baldosas. Se usa desde el frente (abajo): ahí llega la línea de paso. */
+const el = (id: string, name: string, desc: string, role: string, t: number, eff: Element['eff'], tint: string, cost: number, furn: string, o: Partial<Element> = {}): Element => {
+  const w = o.w || 1, h = o.h || 1, seats = o.seats || Array.from({ length: w }, (_, i) => [i + .5, h / 2] as [number, number]);
+  return { id, name, desc, role, t, eff, tint, cost, furn, w, h, seats, ports: Array.from({ length: w }, (_, i) => [[i, h - 1, 0, 1, 'in'], [i, h - 1, 0, 1, 'out']] as Port[]).flat(), pay: o.pay || 0, need: o.need };
+};
+export const ELEMENTS: Record<string, Element> = Object.fromEntries([
+  // Vivienda
+  el('cama', 'Cama', 'Para dormir una persona.', 'cama', 9, [30, 12, 0], YEL, 25, 'bed', { h: 2, need: { sueno: 100 } }),
+  el('camadoble', 'Cama doble', 'Duermen dos. Si queda otra cama libre, la familia puede crecer.', 'cama', 9, [30, 14, 0], YEL, 45, 'double', { w: 2, h: 2, need: { sueno: 100 } }),
+  el('inodoro', 'Inodoro', 'Cubre las ganas de ir al baño.', 'inodoro', 1.5, [0, 1, 0], AQUA, 15, 'toilet', { need: { bano: 100 } }),
+  el('ducha', 'Ducha', 'Higiene completa.', 'ducha', 2.5, [2, 3, 0], AQUA, 25, 'shower', { need: { higiene: 100 } }),
+  el('lavabo', 'Lavabo', 'Un poco de higiene, muy rápido.', 'ducha', 1, [1, 0, 0], AQUA, 10, 'sink', { need: { higiene: 35 } }),
+  el('despensa', 'Despensa', 'Guarda ingredientes para 6 comidas. Se llena cada mañana.', 'despensa', .8, [0, 0, 0], RED, 20, 'shelf'),
+  el('fogon', 'Cocina', 'Convierte ingredientes en comida.', 'fogon', 3, [0, 0, 0], RED, 30, 'stove'),
+  el('mesa', 'Mesa', 'Un sitio para comer.', 'mesa', 4, [0, 3, 0], RED, 15, 'table', { need: { comida: 75 } }),
+  el('sofa', 'Sofá', 'Descanso para dos. Con televisión en la sala, el doble de ocio.', 'sofa', 7, [0, 6, 0], GREEN, 30, 'sofa', { w: 2, need: { ocio: 40 } }),
+  el('tv', 'Televisión', 'No se usa sola: mejora los sofás de su sala.', 'adorno', 0, [0, 0, 0], GREEN, 25, 'tv'),
+  el('libros', 'Librería', 'Un rato de lectura.', 'sofa', 5, [0, 4, 0], GREEN, 15, 'shelf', { need: { ocio: 30 } }),
+  // Servicios
+  el('recepcion', 'Mostrador', 'Registra a quien entra.', 'recepcion', 1.5, [0, 0, 0], GREY, 10, 'desk'),
+  el('espera', 'Silla de espera', 'Saca las colas del pasillo.', 'espera', 0, [0, 0, 0], GREY, 4, 'chair'),
+  el('aseo', 'Aseo', 'Un alivio rápido.', 'aseo', 2.5, [3, 5, 0], AQUA, 8, 'toilet'),
+  el('triaje', 'Puesto de triaje', 'Primera valoración.', 'triaje', 3, [6, 0, -3], RED, 15, 'desk'),
+  el('consulta', 'Consulta', 'Diagnóstico y tratamiento.', 'consulta', 6, [34, 2, -10], RED, 25, 'desk'),
+  el('camas', 'Cama de hospital', 'Recuperación larga.', 'camas', 13, [42, 4, -12], RED, 18, 'bed', { h: 2 }),
+  el('barra', 'Barra', 'Se pide y se paga.', 'barra', 2, [0, 0, -12], BLUE, 12, 'desk'),
+  el('mesas', 'Mesa de comedor', 'Se come sentado.', 'mesas', 7, [42, 9, 0], RED, 6, 'table'),
+  el('fichar', 'Control', 'Entrada al turno.', 'fichar', 1, [0, 0, 0], GREY, 5, 'desk'),
+  el('puestos', 'Banco de trabajo', 'Trabajo de taller.', 'puestos', 12, [-9, -8, 0], BLUE, 8, 'bench', { pay: 58 }),
+  el('mesasof', 'Escritorio', 'Trabajo de oficina.', 'mesasof', 12, [-5, -11, 0], BLUE, 15, 'desk', { pay: 78 }),
+  el('bancales', 'Bancal', 'Cultivo.', 'bancales', 11, [-6, 0, 0], GREEN, 8, 'plant', { pay: 42 }),
+  el('turbina', 'Turbina', 'Genera energía.', 'turbina', 12, [-8, -7, 0], GREY, 15, 'bench', { pay: 60 }),
+  el('almacen', 'Estantería', 'Entrega del trabajo.', 'almacen', 2, [-1, 0, 0], GREY, 10, 'shelf'),
+  el('pupitres', 'Pupitre', 'Una clase.', 'pupitres', 11, [-3, -3, 0], VIO, 7, 'desk'),
+  el('jardin', 'Banco con árbol', 'Un rato a la sombra.', 'jardin', 5, [3, 15, 0], GREEN, 5, 'tree'),
+  el('taquilla', 'Taquilla', 'Venta de entradas.', 'taquilla', 1.5, [0, 0, -12], BLUE, 8, 'desk'),
+  el('butacas', 'Butaca', 'Una sesión.', 'butacas', 11, [0, 44, 0], GREEN, 9, 'chair'),
+  el('cabinas', 'Cabina', 'La atracción en sí.', 'cabinas', 6, [0, 24, 0], GREEN, 10, 'table'),
+  el('pista', 'Puesto de instrucción', 'Ejercicio físico.', 'pista', 10, [4, -6, 0], RED, 8, 'bench', { pay: 40 }),
+  el('mostrador', 'Facturación', 'Entrega de equipaje.', 'mostrador', 3, [0, -1, 0], GREY, 8, 'desk'),
+  el('arcos', 'Arco de control', 'Control de seguridad.', 'arcos', 2.5, [0, -3, 0], GREY, 15, 'bench'),
+  el('anden', 'Puerta de embarque', 'Subida y bajada.', 'anden', 4, [0, 0, 0], GREY, 5, 'chair')
 ].map(r => [r.id, r]));
+
+const rt = (id: string, name: string, desc: string, tint: string, allows: string[], w = 3, h = 3): RoomType => ({ id, name, desc, tint, allows, w, h });
+/** Una sala por cada elemento de servicio, y las de vivienda, que combinan varios. */
+export const ROOMS: Record<string, RoomType> = Object.fromEntries([
+  rt('pasillo', 'Pasillo', 'Solo suelo. Une las demás salas.', '#f4f5f6', [], 4, 1),
+  rt('dormitorio', 'Dormitorio', 'Para camas y lectura.', YEL, ['cama', 'camadoble', 'libros'], 2, 3),
+  rt('bano', 'Baño', 'Inodoro, ducha y lavabo.', AQUA, ['inodoro', 'ducha', 'lavabo'], 2, 2),
+  rt('cocina', 'Cocina', 'Despensa para guardar, cocina para preparar y mesa si cabe.', RED, ['despensa', 'fogon', 'mesa'], 3, 2),
+  rt('salon', 'Salón', 'Para comer y ver la televisión.', GREEN, ['mesa', 'sofa', 'tv', 'libros'], 3, 3),
+  ...([['recepcion', 'Recepción'], ['espera', 'Sala de espera'], ['aseo', 'Aseos'], ['triaje', 'Triaje'], ['consulta', 'Consultas'], ['camas', 'Hospitalización'], ['barra', 'Barra'], ['mesas', 'Comedor'], ['fichar', 'Control'], ['puestos', 'Taller'], ['mesasof', 'Despachos'], ['bancales', 'Bancales'], ['turbina', 'Turbinas'], ['almacen', 'Almacén'], ['pupitres', 'Aula'], ['jardin', 'Jardín'], ['taquilla', 'Taquillas'], ['butacas', 'Sala de cine'], ['cabinas', 'Atracción'], ['pista', 'Pista'], ['mostrador', 'Mostradores'], ['arcos', 'Controles'], ['anden', 'Andenes']] as [string, string][]).map(([id, n]) => rt(id, n, ELEMENTS[id].desc, ELEMENTS[id].tint, id === 'espera' ? ['espera'] : [id, 'espera'], 3, ELEMENTS[id].h + 1))
+].map(r => [r.id, r]));
+/** Coste de cada baldosa de sala. */
+export const TILE = 1;
 
 type KD = Partial<Kind> & Pick<Kind, 'id' | 'name' | 'desc' | 'w' | 'h' | 'role' | 'steps' | 'base' | 'tint' | 'cost'>;
 const uniq = (a: string[]) => [...new Set(a)];
-const kind = (d: KD): Kind => ({ level: 'edificio', ports: LR(d.w, 1), parts: uniq([...d.base.flat(), 'espera', 'aseo']), ...d });
+/** Cuántos elementos tenía cada bloque del diseño inicial. */
+const N: Record<string, number> = { mesas: 6, puestos: 6, mesasof: 4, bancales: 4, turbina: 4, pupitres: 6, jardin: 4, butacas: 8, cabinas: 8, pista: 6, anden: 8, camas: 4, mostrador: 3, cama: 6 };
+const kind = (d: KD): Kind => { const rooms = d.rooms || d.base.flat().map(r => [r, N[r] || 2] as [string, number]); return { level: 'edificio', ports: LR(d.w, 1), parts: uniq(['pasillo', ...rooms.map(r => r[0]), 'espera', 'aseo']), ...d, base: [], rooms }; };
+/** Vivienda: una sola puerta y las cinco salas de una casa. */
+const home = (id: string, name: string, desc: string, w: number, h: number): Kind => ({ id, name, desc, w, h, level: 'edificio', role: 'dormir', home: true, tint: YEL, cost: 20, steps: [], base: [], rooms: [], parts: ['pasillo', 'dormitorio', 'bano', 'cocina', 'salon'], ports: [[0, 1, -1, 0, 'in'], [0, 1, -1, 0, 'out']] });
 const cplx = (d: KD & { extra?: string[] }): Kind => ({
   level: 'complejo', parts: uniq([...d.base.flat(), 'parque', 'restaurante', ...(d.extra || [])]),
-  ports: [...LR(d.w, 1), [0, d.h - 2, -1, 0, 'in'], [d.w - 1, d.h - 2, 1, 0, 'out']], ...d
+  ports: [...LR(d.w, 1), [0, d.h - 2, -1, 0, 'in'], [d.w - 1, d.h - 2, 1, 0, 'out']], ...d, rooms: []
 });
 
 export const KINDS: Record<string, Kind> = Object.fromEntries([
-  kind({ id: 'casa', name: 'Casa', desc: 'Aquí duermen los vecinos: tantos como camas.', w: 3, h: 3, role: 'dormir', tint: YEL, cost: 30, steps: [{ role: 'aseo', p: .7 }, { role: 'dormitorio' }], base: [['aseo'], ['dormitorio', 'dormitorio']] }),
-  kind({ id: 'hotel', name: 'Hotel', desc: 'Donde duermen los turistas. Sin cama, se van al anochecer.', w: 5, h: 3, role: 'hotel', tint: YEL, cost: 90, energy: 1, steps: [{ role: 'recepcion' }, { role: 'dormitorio' }], base: [['recepcion'], ['dormitorio', 'dormitorio', 'dormitorio'], ['dormitorio', 'dormitorio', 'dormitorio']] }),
+  home('estudio', 'Estudio', 'Vivienda mínima.', 2, 2),
+  home('casa', 'Casa', 'Vivienda para una pareja o una familia pequeña.', 3, 2),
+  home('casagrande', 'Casa grande', 'Vivienda para una familia numerosa.', 4, 3),
+  kind({ id: 'consultorio', name: 'Consultorio', desc: 'Atiende a los enfermos de uno en uno.', w: 2, h: 2, role: 'salud', tint: RED, cost: 20, energy: 1, steps: [{ role: 'recepcion' }, { role: 'consulta' }], base: [], rooms: [['recepcion', 1], ['consulta', 1]] }),
+  kind({ id: 'hotel', name: 'Hotel', desc: 'Donde duermen los turistas. Sin cama, se van al anochecer.', w: 5, h: 3, role: 'hotel', tint: YEL, cost: 90, energy: 1, steps: [{ role: 'recepcion' }, { role: 'cama' }], base: [], rooms: [['recepcion', 2], ['dormitorio', 6], ['dormitorio', 6]] }),
   kind({ id: 'restaurante', name: 'Restaurante', desc: 'Recupera salud. Gasta un víver por visita.', w: 4, h: 3, role: 'comida', tint: RED, cost: 40, energy: 1, food: 1, steps: [{ role: 'barra' }, { role: 'mesas' }, { role: 'aseo', p: .3 }], base: [['barra'], ['mesas', 'mesas'], ['aseo']] }),
   kind({ id: 'taller', name: 'Taller', desc: 'Trabajo para cualquiera.', w: 4, h: 3, role: 'trabajo', tint: BLUE, cost: 40, energy: 2, steps: [{ role: 'fichar' }, { role: 'puestos' }, { role: 'almacen' }], base: [['fichar'], ['puestos', 'puestos'], ['almacen']] }),
   kind({ id: 'oficina', name: 'Oficina', desc: 'Paga mejor y cansa la cabeza.', w: 4, h: 3, role: 'trabajo', tint: BLUE, cost: 80, energy: 2, steps: [{ role: 'recepcion' }, { role: 'mesasof' }, { role: 'aseo', p: .3 }], base: [['recepcion'], ['mesasof', 'mesasof', 'mesasof'], ['aseo']] }),
-  kind({ id: 'huerta', name: 'Huerta', desc: 'Da trabajo y 1 víver por visita', w: 4, h: 3, role: 'trabajo', tint: GREEN, cost: 30, makes: { food: 1 }, steps: [{ role: 'fichar' }, { role: 'bancales' }, { role: 'almacen' }], base: [['fichar'], ['bancales', 'bancales'], ['almacen']] }),
+  kind({ id: 'huerta', name: 'Huerta', desc: 'Da trabajo y 3 víveres cada dos visitas', w: 4, h: 3, role: 'trabajo', tint: GREEN, cost: 30, makes: { food: 1.5 }, steps: [{ role: 'fichar' }, { role: 'bancales' }, { role: 'almacen' }], base: [['fichar'], ['bancales', 'bancales'], ['almacen']] }),
   kind({ id: 'central', name: 'Central', desc: 'Suma 10 de energía y da trabajo.', w: 4, h: 3, role: 'trabajo', tint: GREY, cost: 70, energy: -10, steps: [{ role: 'fichar' }, { role: 'turbina' }], base: [['fichar'], ['turbina', 'turbina']] }),
   kind({ id: 'escuela', name: 'Escuela', desc: 'Los cuadrados estudian. El saber mejora toda la producción.', w: 4, h: 3, role: 'estudio', tint: VIO, cost: 60, energy: 1, makes: { saber: 1 }, steps: [{ role: 'recepcion' }, { role: 'pupitres' }, { role: 'jardin', p: .4 }], base: [['recepcion'], ['pupitres', 'pupitres'], ['jardin']] }),
   kind({ id: 'clinica', name: 'Clínica', desc: 'Triaje, consulta y, a veces, hospitalización.', w: 4, h: 3, role: 'salud', tint: RED, cost: 70, energy: 2, steps: [{ role: 'triaje' }, { role: 'consulta' }, { role: 'camas', p: .35 }], base: [['triaje'], ['consulta', 'consulta', 'consulta'], ['camas']] }),

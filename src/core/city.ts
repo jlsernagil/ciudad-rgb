@@ -1,17 +1,20 @@
 // La ciudad: horas del día, vecinos, turistas, transporte y economía.
 // Los edificios son módulos cerrados: solo se usa el perfil medido de su diseño.
-import type { Citizen, Item, Library, RGB, Transport } from './types.ts';
+import type { Citizen, Item, Library, Need, Needs, RGB, Transport } from './types.ts';
 import { CITIZENS, KINDS, ROADS, TRANSPORT } from '../data/catalog.ts';
 import { ports, size, world } from './geom.ts';
 import { Net, newAgent, type Agent, type Field, type Hooks, type Move } from './traffic.ts';
+import { LOSS, NEEDS } from './home.ts';
 import { designCost, fits, isBed, slotsOf } from './design.ts';
 
 export const N = 80, ZONE = 20, NZ = N / ZONE, HOUR = 10, DAY = 24 * HOUR;
-export const RULES = { decay: [.42, .42, .06] as RGB, share: .6, upkeep: .14, energy: 10, bedtime: 21, dawn: 6.5, importFood: { n: 20, cost: 60 }, startGold: 3000 };
+export const RULES = { decay: [.42, .42, .06] as RGB, share: .6, upkeep: .1, energy: 10, bedtime: 21, dawn: 6.5, importFood: { n: 20, cost: 60 }, startGold: 3000 };
 
 export interface Resident extends Agent {
   ty: Citizen; v: RGB; home: number; goal: number; last: number; seat: number; k: number; T: number; ex: number; out: Door | null;
   ride: { to: number; mode: Transport['mode'] } | null; walk: boolean; nights: number; stay: number; hotel: number; spent: number;
+  /** Necesidades y enfermedad: salen de casa con lo que su vivienda les da. */
+  n: Needs; ill: boolean;
   t0: number; travel: number; awake: number; asleep: boolean; vigil: boolean; bed: number; wake: number; lost: number;
 }
 interface Car extends Agent { mode: 'bus' | 'taxi'; pax: Resident[]; stop: number; dwell: number; goal: number; old: number }
@@ -86,7 +89,7 @@ export class City implements Hooks {
   tourists() { return this.folk.filter(p => p.ty === 'estrella'); }
   private vacancy(role: string) { for (const u of this.units.values()) if (u.role === role && u.ok) { const used = this.folk.filter(p => (role === 'hotel' ? p.hotel : p.home) === u.it.id).length; if (used < u.cap) return u.it.id; } return 0; }
   private gates() { return [...this.units.values()].filter(u => u.role === 'puerta' && u.ok); }
-  private person(ty: Citizen, v: RGB): Resident { return { ...newAgent(this.pid++), ty, v, home: 0, goal: 0, last: 0, seat: -1, k: 0, T: 0, ex: -1, out: null, ride: null, walk: false, nights: 0, stay: 0, hotel: 0, spent: 0, t0: 0, travel: 0, awake: 0, asleep: false, vigil: false, bed: RULES.bedtime - .3 + Math.random() * .7, wake: RULES.dawn + .3 + Math.random() * 1.4, lost: 0 }; }
+  private person(ty: Citizen, v: RGB): Resident { return { ...newAgent(this.pid++), ty, v, home: 0, goal: 0, last: 0, seat: -1, k: 0, T: 0, ex: -1, out: null, ride: null, walk: false, nights: 0, stay: 0, hotel: 0, spent: 0, n: { comida: 60, sueno: 80, bano: 70, higiene: 65, ocio: 50 }, ill: false, t0: 0, travel: 0, awake: 0, asleep: false, vigil: false, bed: RULES.bedtime - .3 + Math.random() * .7, wake: RULES.dawn + .3 + Math.random() * 1.4, lost: 0 }; }
   private addResident(ty: Citizen, f?: CityState['folk'][0]) { const p = this.person(ty, f ? [...f.v] : [75, 65, 45]); if (f) { p.home = f.home; p.nights = f.nights; p.stay = f.stay; p.spent = f.spent; } this.folk.push(p); this.sendHome(p); return p; }
   /** Coloca a alguien en su casa (o en la puerta de la ciudad) sin pasar por la calle. */
   private sendHome(p: Resident) {
@@ -116,6 +119,7 @@ export class City implements Hooks {
       const e: RGB = [u.eff[0], u.eff[1], u.eff[2] + u.pay * (1 - this.s.tax)]; let s = -(dist + u.t * .4) * .012 + Math.random() * .15;
       for (let k = 0; k < 3; k++) { const a = Math.max(0, p.v[k]), b = Math.max(0, Math.min(100, a + e[k])); s += C.w[k] * Math.log((b + 6) / (a + 6)); }
       if (p.v[0] + e[0] < 8) s -= 3; const b = C.bonus[u.role]; if (b && h >= b[0] && h < b[1]) s += b[2];
+      if (u.role === 'comida') s += (60 - p.n.comida) / 45; if (u.role === 'ocio') s += (55 - p.n.ocio) / 80; if (u.role === 'salud') s += p.ill ? 2.5 : -.4;
       if (s > bs) { bs = s; best = u; }
     }
     p.goal = 0; p.wait = 0; if (best) { p.goal = best.it.id; best.load++; p.walk = false; p.t0 = this.s.t; }
@@ -154,6 +158,9 @@ export class City implements Hooks {
     const K = KINDS[u.it.t], boost = 1 + Math.min(.5, this.s.saber / 1000); let m = u.price * RULES.share + u.pay * this.s.tax * boost; if (u.price) p.spent += u.price;
     this.pay(m); u.visits++; u.money += m; if (K.makes) { this.s.food += K.makes.food || 0; this.s.saber += K.makes.saber || 0; this.s.defensa += K.makes.defensa || 0; }
     if (u.role === 'dormir' || u.role === 'hotel') { p.asleep = false; p.nights++; p.bed = RULES.bedtime - .3 + Math.random() * .7; if (u.role === 'hotel') { this.pay(35); u.money += 35; p.v[2] = Math.max(0, p.v[2] - 35); p.spent += 35; p.hotel = 0; } }
+    if (u.role === 'comida') p.n.comida = Math.min(100, p.n.comida + 65); if (u.role === 'ocio') p.n.ocio = Math.min(100, p.n.ocio + 55); if (u.role === 'salud') p.ill = false;
+    if (u.role === 'dormir') { const f = this.lib[u.it.bp!].prof?.needs; if (f) for (const k of NEEDS) p.n[k as Need] = Math.min(100, f[k] + 15); if (Math.random() < .4) p.ill = false; }
+    if (u.role === 'hotel') Object.assign(p.n, { sueno: 95, higiene: 85, bano: 90 });
     p.last = p.goal; if (u.role === 'puerta' && p.ty === 'estrella' && p.awake > 10) this.farewell(p);
   }
   /** Un turista se va: cuanto más sano, más feliz y con menos dinero, mejor. */
@@ -210,6 +217,8 @@ export class City implements Hooks {
     for (const p of [...this.folk]) {
       if (p.st === 'off') { p.lost -= dt; if (p.lost <= 0) { if (this.gates().length || this.units.has(p.home)) this.sendHome(p); else { this.remove(p); continue; } } }
       if (!p.asleep) { p.awake += dt; if (p.st !== 'in' || p.ride) p.travel += dt; const m = p.ty === 'estrella' ? .6 : 1; for (let k = 0; k < 3; k++) p.v[k] -= RULES.decay[k] * dt * (k === 2 && p.ty === 'estrella' ? 0 : m); }
+      if (!p.asleep) { for (const k of NEEDS) if (k !== 'bano') p.n[k] = Math.max(0, p.n[k] - LOSS[k] / HOUR * dt); if (!p.ill && Math.random() < dt * (p.n.higiene < 25 ? .0012 : .0001)) p.ill = true; }
+      if (p.ill) p.v[0] -= .12 * dt; if (p.n.comida < 8) p.v[0] -= .1 * dt;
       if (p.st === 'in') this.inside(p, dt);
       if (!this.folk.includes(p)) continue;
       for (let k = 0; k < 3; k++) p.v[k] = Math.max(0, Math.min(100, p.v[k]));
@@ -244,8 +253,8 @@ export function newCity(): CityState {
   const path = new Array<number>(N * N).fill(0), items: Item[] = [], o = ZONE; let seq = 1;
   const line = (x0: number, y0: number, x1: number, y1: number, t: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) path[(o + y) * N + o + x] = Math.max(t, path[(o + y) * N + o + x]); };
   for (const x of [1, 6, 11, 16]) line(x, 1, x, 17, x === 1 || x === 16 ? 2 : 1); for (const y of [1, 5, 9, 13, 17]) line(1, y, 16, y, y === 1 || y === 17 || y === 9 ? 2 : 1);
-  const put = (t: string, x: number, y: number) => { items.push({ id: seq++, t, bp: t, x: o + x, y: o + y, r: 0 }); if (t === 'casa') line(x + 3, y + 1, x + 3, y + 1, 1); };
-  put('estacion', 2, 2); put('restaurante', 7, 2); put('taller', 12, 2); put('casa', 2, 6); put('parque', 7, 6); put('huerta', 12, 6); put('casa', 2, 10); put('casa', 2, 14);
+  const put = (t: string, x: number, y: number) => { items.push({ id: seq++, t, bp: t, x: o + x, y: o + y, r: 0 }); };
+  put('estacion', 2, 2); put('restaurante', 7, 2); put('taller', 12, 2); put('casa', 2, 6); put('parque', 7, 6); put('huerta', 12, 6); put('casa', 2, 10); put('casa', 2, 14); put('consultorio', 7, 10); line(9, 11, 10, 11, 1);
   const zones = new Array<number>(NZ * NZ).fill(0); zones[NZ + 1] = 1;
   return { t: 7 * HOUR, gold: RULES.startGold, rep: 30, food: 40, saber: 0, defensa: 0, tax: .3, seq, zones, items, path, log: [], lost: { muerte: 0, exilio: 0 }, folk: [] };
 }

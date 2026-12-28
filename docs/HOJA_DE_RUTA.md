@@ -7,10 +7,12 @@ Es una propuesta, no un compromiso.
 - Vista nación: ciudades unidas por autopistas, trenes y aviones. Una ciudad se mediría como un módulo más.
 - Problemas globales y locales, cartas y partidas cortas, que están en `prototipos/v2-roguelike.html`.
 - Uso de la defensa: combate contra otras naciones.
-- Formas de solar no rectangulares.
+- Formas de solar no rectangulares (las salas ya pueden ser L o T).
+- Encargos para complejos y ciudad: ahora terminan en la clínica.
 
 ## Simplificaciones actuales
 
+- En la ciudad, los niños que nacen en una vivienda no se suman a la población: solo cuentan las plazas.
 - Las salas no necesitan personal: los edificios de servicios funcionan solos.
 - El metro no se dibuja en movimiento y todas sus estaciones están unidas entre sí.
 - Las líneas de autobús se crean solas, siguiendo el orden en que se colocan las paradas.
