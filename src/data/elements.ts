@@ -1,0 +1,386 @@
+// Catálogo de elementos. Una línea por elemento:
+//   nombre | tamaño | icono | minutos | coste | efectos | extras
+// Tamaño: ancho x alto; con * se puede alargar de 1 a 5. Se usa por la fila de abajo, por donde pasa la línea.
+// Efectos: necesidad y puntos por uso. Códigos en CODE.
+// Extras: <x necesita llevar x · >x entrega x · @mesa tiene que tocar una mesa · # no se pisa · ~ mejora a los elementos cercanos
+import type { Need } from './needs.ts';
+
+export interface Element { id: string; name: string; cat: string; w: number; h: number; stretch: boolean; icon: string; t: number; cost: number; eff: Partial<Record<Need, number>>; req?: string; give?: string; near?: string; solid: boolean; must: boolean; aura?: Partial<Record<Need, number>> }
+const CODE: Record<string, Need> = { co: 'comida', se: 'sed', su: 'sueno', ba: 'bano', hi: 'higiene', fo: 'forma', cr: 'cura', oc: 'ocio', cm: 'compania', ca: 'calma', cu: 'cultura', ah: 'ahorro', fm: 'formacion', im: 'imagen' };
+/** Lo que una persona puede llevar en la mano de un elemento a otro. */
+export const TOKENS: Record<string, string> = { ingredientes: 'ingredientes', plato: 'un plato', cafe: 'un café', entrada: 'una entrada', receta: 'una receta', turno: 'un turno', cesta: 'una cesta', libro: 'un libro', billete: 'un billete', ropa: 'ropa sucia', llave: 'una llave' };
+
+const DATA: Record<string, string> = {
+'Dormitorio': `
+Cama individual|1x2|bed|480|25|su100
+Cama nido|1x2|bed|480|22|su90
+Litera|1x2|bunk|480|30|su90
+Cama plegable|1x1|bed|480|32|su75
+Hamaca|1x1|sofa|60|10|su20 ca15
+Cuna|1x1|bed|480|15|su100
+Armario|1x1*|wardrobe|4|10|im45
+Vestidor|2x1|wardrobe|6|24|im75
+Cómoda|1x1|shelf|3|8|im30
+Tocador|1x1|mirror|8|14|im55
+Espejo de pie|1x1|mirror|2|6|im20
+Galán de noche|1x1|post|2|4|im18
+Mesilla con lámpara|1x1|lamp|0|6||# ~su8
+Descalzadora|1x1|chair|3|7|im12 ca6
+Escritorio de dormitorio|1x1|desk|45|15|fm15 cu5`,
+'Baño': `
+Inodoro|1x1|toilet|4|15|ba100
+Inodoro japonés|1x1|toilet|5|35|ba100 hi10 ca5
+Urinario|1x1|urinal|2|8|ba80
+Bidé|1x1|toilet|3|10|hi18
+Lavabo|1x1*|sink|3|10|hi18 im8
+Lavabo rápido|1x1|sink|1.5|14|hi12
+Plato de ducha|1x1|shower|8|20|hi70
+Ducha grande|2x2|shower|8|45|hi75 ca5
+Ducha rápida|1x1|shower|4|28|hi50
+Bañera|2x1|bath|22|35|hi80 ca25
+Bañera de hidromasaje|2x2|bath|30|90|hi85 ca55 oc10
+Secador|1x1|post|4|6|im25
+Botiquín|1x1|shelf|2|8|cr12
+Báscula|1x1|post|1|4|fo3
+Toallero caliente|1x1|post|0|8||# ~hi6`,
+'Cocina': `
+Nevera|1x1|fridge|2|20||>ingredientes
+Nevera americana|2x1|fridge|1.5|42||>ingredientes
+Despensa|1x1*|shelf|3|12||>ingredientes
+Congelador|1x1|fridge|4|14||>ingredientes
+Cocina de gas|1x1|stove|22|30||<ingredientes >plato
+Vitrocerámica|1x1|stove|18|45||<ingredientes >plato
+Horno|1x1|oven|35|28|ca3|<ingredientes >plato
+Microondas|1x1|oven|5|18|co-5|<ingredientes >plato
+Robot de cocina|1x1|stove|12|70||<ingredientes >plato
+Barbacoa|2x1|stove|30|30|oc15 cm10|<ingredientes >plato
+Tostadora|1x1|oven|4|9|co18|<ingredientes
+Cafetera|1x1|machine|3|16|se25 oc5
+Fuente de agua|1x1|sink|1|10|se60
+Hervidor|1x1|machine|4|8|se40 ca8
+Fregadero|1x1|sink|6|14|hi8
+Lavavajillas|1x1|washer|3|26|ca8
+Encimera|1x1*|counter|0|8||# ~ca4
+Isla de cocina|2x1|counter|0|26||# ~cm6 ~oc4`,
+'Comedor': `
+Mesa|1x1*|table|0|12||#
+Mesa redonda|1x1|round|0|14||# ~cm5
+Mesa de cristal|2x1|table|0|28||# ~im5
+Silla|1x1|chair|20|5|co75 se20|<plato @mesa
+Silla tapizada|1x1|chair|22|9|co75 se20 ca8|<plato @mesa
+Taburete|1x1|stool|12|4|co65 se15|<plato @mesa
+Banco corrido|1x1*|bench|18|5|co70 se15 cm8|<plato @mesa
+Trona|1x1|chair|25|8|co80|<plato @mesa
+Barra de desayuno|1x1*|counter|9|14|co50 se20|<plato
+Sillón de comedor|1x1|sofa|28|16|co80 se20 ca15|<plato @mesa
+Aparador|2x1|shelf|0|18||# ~im6
+Lámpara de techo|1x1|lamp|0|10||# ~ca6 ~cm4`,
+'Salón': `
+Sillón|1x1|sofa|45|18|oc25 ca12
+Sofá|2x1|sofa|45|32|oc28 ca12 cm5
+Sofá largo|3x1|sofa|45|46|oc28 ca12 cm8
+Sofá cama|2x1|sofa|45|50|oc22 ca10
+Televisión|1x1|tv|0|25||# ~oc18
+Pantalla gigante|2x1|tv|0|60||# ~oc30
+Consola|1x1|arcade|50|30|oc50 cm6
+Librería|1x1*|shelf|3|15||>libro
+Butaca de lectura|1x1|sofa|50|22|cu35 ca25 oc15|<libro
+Tocadiscos|1x1|machine|0|18||# ~oc8 ~ca8
+Chimenea|2x1|fire|0|40||# ~ca16
+Piano|2x1|piano|40|65|cu25 oc25 ca10
+Guitarra|1x1|post|25|14|oc22 cu8
+Mesa de juegos|1x1|round|45|24|oc35 cm30
+Puf|1x1|stool|25|8|oc12 ca8
+Planta|1x1|tree|0|6||# ~ca6
+Acuario|1x1|tank|10|30|ca22
+Teléfono|1x1|post|12|8|cm28`,
+'Estudio': `
+Mesa de trabajo|1x1|desk|60|20|ah18 fm4
+Mesa elevable|1x1|desk|60|38|ah22 fo5
+Ordenador|1x1|desk|45|35|ah12 fm12 oc5
+Pizarra|1x1|board|15|12|fm12
+Impresora|1x1|machine|3|14|ah3
+Archivador|1x1|shelf|4|10|ah4
+Atril|1x1|post|20|8|cu14
+Caballete|1x1|board|40|12|cu25 ca18 oc12
+Máquina de coser|1x1|machine|35|20|im35 oc8
+Banco de bricolaje|2x1|bench|50|30|oc20 ah8 fo5`,
+'Lavandería': `
+Cesto de ropa|1x1|post|1|4||>ropa
+Lavadora|1x1|washer|6|28|im55 hi8|<ropa
+Lavadora industrial|2x1|washer|4|65|im60 hi8|<ropa
+Secadora|1x1|washer|4|26|im20
+Tendedero|2x1|rack|8|6|im25
+Tabla de planchar|1x1|bench|14|8|im50
+Centro de planchado|1x1|bench|8|24|im55
+Limpiabotas|1x1|stool|5|10|im30`,
+'Jardín': `
+Banco de jardín|2x1|bench|20|10|ca25 cm8
+Árbol|1x1|tree|0|8||# ~ca10
+Seto|1x1*|tree|0|4||# ~ca3
+Fuente|2x2|pool|0|50||# ~ca18 ~oc6
+Estanque|2x2|pool|12|40|ca35
+Césped|1x1*|grass|10|2|ca8 oc4
+Mesa de pícnic|2x1|table|35|18|oc18 cm25
+Merendero|1x1|chair|25|8|co70 oc10 cm10|<plato
+Columpio|1x1|swing|10|12|oc22
+Tobogán|1x2|slide|3|18|oc14 fo3
+Arenero|2x2|grass|30|14|oc25 cm12
+Huerto urbano|2x1|plant|35|14|ca18 fo8 ah4
+Invernadero|2x2|plant|40|35|ca20 cu8 ah10
+Mirador|1x1|post|10|16|ca25 cu5
+Piscina|3x2|pool|40|110|oc40 fo18 ca15
+Parque de perros|2x1|grass|20|12|cm25 fo6
+Quiosco de música|2x2|round|35|45|cu22 oc20 cm10`,
+'Gimnasio': `
+Cinta de correr|1x2|tread|30|40|fo40 hi-12
+Bicicleta estática|1x1|bike|30|28|fo32 hi-8
+Elíptica|1x1|bike|25|34|fo32 hi-8
+Remo|1x2|tread|20|36|fo38 hi-12
+Banco de pesas|1x2|bench|20|26|fo34 hi-8
+Rack de mancuernas|2x1|rack|15|24|fo22 hi-5
+Saco de boxeo|1x1|post|15|18|fo26 ca12 hi-8
+Esterilla|1x1|mat|25|5|fo14 ca28
+Espalderas|1x1|rack|12|12|fo16
+Escaladora|1x1|tread|20|30|fo36 hi-10
+Pista de pádel|3x2|court|60|95|fo50 oc35 cm30 hi-20
+Mesa de pimpón|2x1|table|30|20|fo18 oc25 cm18
+Rocódromo|2x1|rack|35|45|fo42 oc22 hi-8
+Sauna|2x1|bath|20|50|ca40 hi10
+Baño turco|2x1|bath|20|48|ca35 hi18
+Taquilla de vestuario|1x1|wardrobe|3|8|im10`,
+'Consulta': `
+Mostrador de citas|1x1*|desk|3|12||>turno
+Silla de espera|1x1*|chair|2|4|ca-2
+Triaje|1x1|desk|5|18|cr10|>turno
+Consulta general|1x1|desk|14|35|cr45 ca5 ah-8|<turno >receta
+Consulta de urgencias|1x1|desk|9|50|cr50 ah-10|<turno >receta
+Pediatra|1x1|desk|15|38|cr50 ca8 ah-8|<turno >receta
+Dentista|1x1|dentist|25|55|cr35 im15 ah-15|<turno
+Óptica|1x1|desk|18|32|cr20 im18 ah-12
+Fisioterapia|1x2|bed|35|40|cr35 fo20 ca15 ah-12|<turno
+Psicología|1x1|sofa|45|35|ca60 cm15 ah-15|<turno
+Análisis de sangre|1x1|chair|5|20|cr18|<turno
+Vacunación|1x1|chair|4|16|cr25|<turno
+Nutrición|1x1|desk|20|26|cr18 fo14 ah-8|<turno
+Podología|1x1|chair|20|24|cr15 fo10 ah-8`,
+'Hospital': `
+Cama de hospital|1x2|bed|180|45|cr90 su35
+Camilla|1x2|bed|25|18|cr25
+Box de observación|1x2|bed|60|38|cr55
+Radiografía|1x1|machine|8|60|cr22|<turno
+Escáner|2x1|scanner|18|130|cr45|<turno
+Resonancia|2x2|scanner|30|200|cr60|<turno
+Quirófano|2x2|bed|90|260|cr100|<turno
+UCI|1x2|bed|240|160|cr100 su40
+Rehabilitación|2x1|rack|40|50|cr40 fo20
+Farmacia|1x1*|counter|4|22|cr45 ah-6|<receta
+Máquina de medicinas|1x1|machine|2|40|cr40 ah-8|<receta
+Diálisis|1x1|chair|120|90|cr70
+Oxígeno|1x1|post|15|18|cr20
+Donación de sangre|1x1|chair|15|15|cm20 ca12`,
+'Restaurante': `
+Barra de pedidos|1x1*|counter|3|16|ah-8|>plato
+Caja rápida|1x1|counter|1.5|30|ah-8|>plato
+Kiosco digital|1x1|machine|2.5|26|ah-7|>plato
+Bufé|3x1|counter|5|45|ah-10|>plato
+Mesa de restaurante|1x1*|table|0|16||# ~cm4
+Silla de restaurante|1x1|chair|25|7|co85 se30 oc8|<plato @mesa
+Reservado|2x1|sofa|45|40|co90 se30 oc18 cm25 ah-5|<plato
+Mesa alta|1x1|round|12|10|co70 se25 cm8|<plato
+Terraza|2x1|table|35|22|co85 se30 oc15 ca12|<plato
+Máquina de vending|1x1|machine|2|24|co30 se30 ah-5
+Puesto de helados|1x1|counter|3|18|co12 oc18 ah-4
+Horno de pizza|1x1|fire|8|38|ah-7|>plato
+Barra de sushi|2x1|counter|18|55|co80 oc15 ah-14
+Food truck|2x1|truck|6|48|co65 se15 ah-7`,
+'Bar': `
+Barra de café|1x1*|counter|2.5|18|ah-3|>cafe
+Taburete de barra|1x1|stool|9|5|se45 oc8 cm8|<cafe
+Mesa de café|1x1|round|20|9|se50 oc12 cm18|<cafe
+Sofá de cafetería|2x1|sofa|30|24|se50 oc15 cm20 ca12|<cafe
+Grifo de cerveza|1x1|machine|12|26|se30 oc18 cm18 ah-6
+Coctelería|1x1|counter|20|38|se25 oc30 cm22 ah-12
+Futbolín|2x1|table|12|22|oc25 cm18
+Billar|2x1|table|30|38|oc30 cm20 ah-4
+Diana|1x1|post|10|10|oc18 cm8
+Karaoke|1x1|arcade|8|30|oc28 cm22
+Pista de baile|2x2|court|30|40|oc35 cm30 fo12
+Cabina de música|1x1|machine|0|28||# ~oc14 ~cm6`,
+'Tienda': `
+Cestas|1x1|post|.5|4||>cesta
+Estantería de comida|1x1*|shelf|3|10|co10|<cesta >cesta
+Frutería|1x1|plant|3|12|co15 cr4|<cesta >cesta
+Caja|1x1|counter|4|18|co35 ah-10|<cesta
+Autocobro|1x1|machine|3|26|co35 ah-10|<cesta
+Percheros|2x1|rack|8|16|im25 oc8
+Probador|1x1|wardrobe|9|18|im45 ah-10
+Zapatería|1x1|stool|10|18|im40 ah-12
+Joyería|1x1|counter|12|60|im60 ah-25
+Peluquería|1x1|dentist|30|28|im80 ca10 ah-12
+Barbería|1x1|dentist|18|24|im65 ah-9
+Uñas|1x1|desk|25|20|im45 ca12 ah-10
+Floristería|1x1|plant|5|16|ca18 ah-5
+Librería de barrio|1x1|shelf|8|18|cu18 ah-6|>libro
+Juguetería|1x1|shelf|10|20|oc25 ah-8
+Escaparate|2x1|shelf|0|14||# ~oc6 ~im4`,
+'Oficina': `
+Recepción de oficina|1x1|desk|1|12|
+Torno de fichar|1x1|gate|.5|10|
+Escritorio|1x1|desk|120|22|ah35 ca-8
+Escritorio con ordenador|1x1|desk|120|36|ah45 ca-10
+Despacho|2x2|desk|120|80|ah65 im8 ca-6
+Mesa de cotrabajo|1x1*|table|120|18|ah34 cm12 ca-6
+Sala de reuniones|3x2|table|60|60|ah20 cm15 ca-10
+Cabina de llamadas|1x1|post|20|20|ah9 cm8
+Fotocopiadora|1x1|machine|4|18|ah3
+Centralita|1x1|desk|120|24|ah32 cm8 ca-12
+Servidor|1x1|rack|0|45||# ~ah6
+Zona de descanso|2x1|sofa|15|26|ca22 cm12
+Futbolín de oficina|2x1|table|12|22|oc22 cm16`,
+'Taller': `
+Banco de trabajo|1x1|bench|120|18|ah38 fo4 ca-6 hi-10
+Torno|1x1|machine|120|42|ah50 ca-10 hi-14
+Fresadora|1x1|machine|120|48|ah52 ca-10 hi-14
+Soldadura|1x1|fire|90|34|ah42 cr-5 hi-14
+Cadena de montaje|1x1*|counter|60|24|ah24 ca-8 hi-6
+Prensa|2x1|machine|90|60|ah55 ca-12 hi-12
+Pintura|2x1|board|75|40|ah36 cr-4 hi-16
+Carpintería|2x1|bench|120|38|ah42 cu5 fo6 hi-12
+Impresora 3D|1x1|machine|40|45|ah20 fm6
+Robot industrial|1x1|machine|0|120||# ~ah14
+Almacén|1x1*|shelf|15|10|ah7 fo5
+Carretilla|1x1|truck|30|30|ah14
+Control de calidad|1x1|desk|60|26|ah22 ca-4`,
+'Escuela': `
+Pupitre|1x1|desk|50|8|fm28 cu6 ca-4
+Pupitre doble|2x1|desk|50|14|fm26 cu6 cm10 ca-3
+Mesa de laboratorio|2x1|table|50|38|fm36 cu10
+Aula de música|1x1|piano|45|30|cu28 fm10 oc10
+Aula de arte|1x1|board|45|22|cu26 fm10 ca10
+Aula de informática|1x1|desk|50|34|fm38 ca-4
+Patio|3x2|court|30|30|fo15 oc25 cm30
+Tutoría|1x1|desk|15|14|fm12 ca10
+Guardería|2x2|mat|120|40|oc20 cm25 fm10
+Autoescuela|2x1|truck|45|40|fm30 ah-10
+Curso de idiomas|1x1|chair|60|20|fm32 cm10 ah-6
+Examen|1x1|desk|60|12|fm45 ca-18
+Conferencia|1x1|chair|60|14|fm22 cu18`,
+'Biblioteca': `
+Préstamo|1x1|desk|2|12||>libro
+Estante de libros|1x1*|shelf|4|10||>libro
+Mesa de lectura|1x1|desk|60|14|cu42 ca18 fm8|<libro
+Sillón de lectura|1x1|sofa|50|20|cu38 ca28|<libro
+Cabina de estudio|1x1|desk|75|28|fm38 ca8
+Hemeroteca|1x1|shelf|25|16|cu22
+Ordenador público|1x1|desk|30|26|fm12 oc8 cu6
+Cuentacuentos|2x2|mat|35|24|cu24 oc18 cm18
+Archivo histórico|2x1|shelf|45|30|cu40`,
+'Espectáculo': `
+Taquilla|1x1|counter|2|12|ah-8|>entrada
+Taquilla automática|1x1|machine|1|26|ah-8|>entrada
+Control de entradas|1x1|gate|.5|10|
+Butaca de cine|1x1|sofa|110|12|oc65 cu12 ca8|<entrada
+Butaca doble|2x1|sofa|110|26|oc65 cu12 cm15|<entrada
+Palco|2x1|sofa|110|48|oc75 cu22 im10 ah-10|<entrada
+Asiento de teatro|1x1|chair|100|14|cu45 oc40|<entrada
+Grada de concierto|1x1*|bench|90|10|oc60 cm25 cu10|<entrada
+Pantalla de cine|3x1|tv|0|70||# ~oc10
+Escenario|3x2|round|0|90||# ~cu10 ~oc8
+Palomitas|1x1|machine|2|18|co15 oc10 ah-5
+Sala de museo|2x2|board|25|45|cu45 ca10
+Escultura|1x1|post|6|25|cu14
+Cuadro|1x1|board|4|18|cu10
+Planetario|3x3|round|45|150|cu55 oc30|<entrada`,
+'Atracciones': `
+Tiovivo|2x2|round|6|60|oc26 ca4|<entrada
+Noria|3x3|wheel|12|140|oc38 ca12|<entrada
+Montaña rusa|3x2|coaster|4|200|oc55 ca-8|<entrada
+Coches de choque|3x2|court|6|90|oc36 cm14|<entrada
+Casa del terror|2x2|gate|8|80|oc40 ca-10|<entrada
+Barca|2x1|pool|10|55|oc28 ca14|<entrada
+Caída libre|1x1|post|3|95|oc45 ca-10|<entrada
+Tiro al blanco|1x1|post|4|16|oc18 ah-3
+Pesca de patos|1x1|tank|5|14|oc15 ah-2
+Máquina recreativa|1x1|arcade|8|22|oc24 ah-3
+Laberinto|3x3|gate|15|50|oc30 fo5
+Minigolf|3x2|grass|30|55|oc35 cm20 fo6
+Algodón de azúcar|1x1|machine|3|12|co10 oc12 ah-3
+Fotomatón|1x1|wardrobe|3|18|oc14 cm10 ah-3`,
+'Hotel': `
+Recepción de hotel|1x1*|counter|5|18|ah-12|>llave
+Autoservicio de llaves|1x1|machine|2|32|ah-12|>llave
+Habitación sencilla|1x2|bed|480|40|su100 ca8|<llave
+Habitación doble|2x2|double|480|75|su100 ca15|<llave
+Suite|3x2|double|480|160|su100 ca40 im15 ah-15|<llave
+Cápsula|1x1|bunk|480|28|su80|<llave
+Minibar|1x1|fridge|3|14|se40 oc6 ah-6
+Consigna|1x1|shelf|3|10|ca6
+Masaje|1x2|bed|45|42|ca60 cr8 ah-15
+Jacuzzi|2x2|bath|30|85|ca50 oc15 hi12
+Desayuno de hotel|1x1|chair|20|16|co75 se30
+Lavandería de hotel|1x1|washer|4|24|im45 ah-6`,
+'Estación': `
+Máquina de billetes|1x1|machine|2|20|ah-4|>billete
+Ventanilla|1x1|counter|4|14|ah-4|>billete
+Torno de acceso|1x1|gate|.5|14|
+Banco de andén|2x1|bench|6|10|ca4
+Andén|1x1*|platform|8|20|oc2|<billete
+Puerta de embarque|1x1|gate|12|30|oc6|<billete
+Facturación|1x1|desk|5|22||<billete >billete
+Arco de seguridad|1x1|gate|3|32|ca-6
+Escáner de equipaje|2x1|scanner|3|50|ca-4
+Cinta de maletas|3x1|counter|9|45|ca-2
+Parada de bus|1x1|platform|7|14|ah-2
+Parada de taxi|1x1|platform|3|16|ah-9 ca4
+Boca de metro|1x1|gate|5|60|ah-3
+Aparcabicis|2x1|bike|2|8|fo6
+Panel de salidas|1x1|tv|0|18||# ~ca5`,
+'Cuartel': `
+Garita|1x1|gate|1|14|
+Pista americana|3x1|rack|25|45|fo42 ca8 hi-15
+Campo de tiro|1x2|post|20|36|fm18 fo4
+Instrucción|2x2|court|45|30|fo25 fm15 cm12
+Litera militar|1x2|bunk|480|18|su88
+Rancho|1x1*|bench|12|8|co75 se20|<plato
+Armería|1x1|shelf|4|28|im6
+Sala de mando|2x2|board|60|70|fm25 ah25
+Simulador|2x1|arcade|35|85|fm40 oc12
+Enfermería de campaña|1x2|bed|40|34|cr50`,
+'Campo': `
+Bancal|1x1*|plant|90|10|ah24 fo10 hi-10 ca8
+Frutal|1x1|tree|30|14|ah10 co10 ca8
+Gallinero|2x1|rack|25|22|ah12 ca4
+Establo|2x2|rack|60|50|ah28 fo8 hi-14
+Colmena|1x1|post|20|16|ah10 cu4
+Tractor|2x1|truck|60|75|ah34 fo2
+Molino|2x2|wheel|45|90|ah30 cu6
+Pozo|1x1|sink|3|16|se50
+Mercado de campo|2x1|counter|40|28|ah18 cm15
+Bodega|2x2|shelf|50|65|ah28 oc10`,
+'Servicios': `
+Contenedor|1x1|post|1|4|hi4
+Buzón|1x1|post|1|4|cm8
+Cajero|1x1|machine|2|24|ca6
+Oficina de correos|1x1|counter|7|18|cm10 ah-2
+Ayuntamiento|2x2|desk|25|80|ca15 fm5
+Comisaría|2x1|desk|20|55|ca25
+Parque de bomberos|3x2|truck|0|140||# ~ca14
+Baño público|1x1|toilet|4|16|ba90
+Fuente pública|1x1|sink|1|8|se55
+Centro social|2x2|round|45|45|cm45 oc15
+Guardarropa|1x1|wardrobe|2|10|im10
+Reparto de turnos|1x1|machine|.5|10||>turno`
+};
+const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const eff = (s: string) => Object.fromEntries(s.split(' ').filter(Boolean).map(e => [CODE[e.slice(0, 2)], +e.slice(2)])) as Element['eff'];
+export const ELEMENTS: Record<string, Element> = {};
+for (const [cat, rows] of Object.entries(DATA)) for (const line of rows.trim().split('\n')) {
+  const [name, size, icon, t, cost, fx = '', ex = ''] = line.split('|'), [w, h] = size.replace('*', '').split('x').map(Number), x = ex.split(' ').filter(Boolean), find = (c: string) => x.find(e => e[0] === c)?.slice(1), aura = x.filter(e => e[0] === '~').map(e => e.slice(1)).join(' ');
+  const e = eff(fx), id = slug(name); if (ELEMENTS[id]) throw new Error('Elemento repetido: ' + name);
+  // Sin nada bueno que ofrecer, es un paso obligado: quien pasa por él tiene que parar
+  const solid = x.includes('#'), must = !solid && !find('>') && !Object.values(e).some(v => v! > 0);
+  ELEMENTS[id] = { id, name, cat, w, h, stretch: size.endsWith('*'), icon, t: +t, cost: +cost, eff: e, req: find('<'), give: find('>'), near: find('@'), solid, must, ...(aura ? { aura: eff(aura) } : {}) };
+}
+export const CATEGORIES = Object.keys(DATA);
+export const isTable = (id: string) => ['mesa', 'mesa-redonda', 'mesa-de-cristal', 'mesa-de-restaurante'].includes(id);

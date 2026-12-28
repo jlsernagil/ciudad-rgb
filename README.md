@@ -1,29 +1,27 @@
 # Ciudad RGB
 
-Simulador de ciudad abstracto y minimalista en tres escalas. Diseñas el interior de un edificio, mides cómo funciona y ese resultado se convierte en un módulo cerrado para el nivel superior.
+Juego de optimización minimalista. Colocas elementos, los unes con líneas de un solo sentido y la gente los recorre en cola. Cuando un grupo funciona, se mide y se convierte en una sola pieza con la que construir algo mayor.
 
-| Escala | Qué se coloca | Qué se optimiza |
-|---|---|---|
-| Interior | Salas de baldosas, puertas y elementos (cama, ducha, cocina…) | Necesidades cubiertas, paseos y colas |
-| Complejo | Edificios ya medidos | El recorrido entre ellos |
-| Ciudad | Edificios, complejos, calles y transporte | El día a día de la gente |
+## Las reglas
 
-## Las personas
+- **Todo es una cola.** Cabe una persona por baldosa y nadie adelanta ni retrocede.
+- **Las líneas mandan.** Son de un solo sentido y no hay otro sitio por donde andar.
+- **Solo se decide en las intersecciones.** Cada persona toma la rama que lleva a lo que más falta le hace, descontando distancia y cola. Tras 12 minutos de espera, se rinde y sigue.
+- **Unir.** Varios elementos se cierran en un sistema con sus estadísticas. Un sistema puede formar parte de otro.
 
-El color es su estado: rojo salud, verde felicidad, azul dinero. La forma es su tipo:
+## Los colores
 
-- **Círculo:** trabajador.
-- **Cuadrado:** estudiante.
-- **Triángulo:** militar.
-- **Estrella:** turista. Lo ideal es que se vaya sano, feliz y sin dinero: eso sube la reputación.
+| Color | Es la media de |
+|---|---|
+| Rojo, salud | comida, sed, sueño, baño, higiene, forma, curación |
+| Verde, felicidad | ocio, compañía, calma, cultura |
+| Azul, dinero | ahorro, formación, imagen |
 
-## Las necesidades
+## Las escalas
 
-En casa, cada necesidad la resuelve un elemento distinto: la cama el sueño, el inodoro el baño, la ducha la higiene, y el sofá o la librería el ocio. Cenar es una cadena: nevera, cocina y silla junto a una mesa.
-
-Nadie pasea por casa: cada persona sigue una rutina. Al volver: baño, ducha, cena, descanso, dientes y cama. Por la mañana: baño, desayuno, dientes, vestirse y a trabajar antes de las 8:30. Un buen diseño da más horas libres y menos retrasos. Si algo falla aparecen estados como hambre, cansancio, suciedad o enfermedad.
-
-Los encargos enseñan todo esto poco a poco, desde una habitación para una persona. Los diseños se guardan y se reutilizan en la ciudad.
+- **Estancia:** elementos sueltos.
+- **Vivienda y servicio:** elementos y estancias. En una vivienda se vive tres días; en un servicio entra gente sin parar.
+- **Barrio:** viviendas y servicios unidos por calles de un solo sentido.
 
 ## Puesta en marcha
 
@@ -34,11 +32,11 @@ npm install
 npm test         # pruebas del motor
 npm run check    # tipos
 npm run build    # genera dist/index.html, que se abre directamente
-npm run bench    # tabla con el rendimiento de cada diseño base
+npm run bench    # estadísticas de los sistemas de serie
 ```
 
-## Documentación
+## Más información
 
-- [Arquitectura](docs/ARQUITECTURA.md): cómo encajan las piezas y cómo añadir contenido.
-- [Hoja de ruta](docs/HOJA_DE_RUTA.md): lo que falta y lo que está por decidir.
-- `prototipos/`: las dos versiones anteriores, jugables en el navegador. La v2 tiene las partidas cortas con cartas, tributos y problemas.
+- [Arquitectura](docs/ARQUITECTURA.md): cómo funciona y cómo añadir contenido.
+- [Hoja de ruta](docs/HOJA_DE_RUTA.md): lo que falta.
+- `prototipos/`: versiones anteriores. La v3 tenía gente que andaba libremente, turistas, autobuses y metro.

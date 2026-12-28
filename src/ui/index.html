@@ -1,43 +1,41 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
-<title>Ciudad RGB: tres escalas</title>
-<meta name="claude:search" content="Simulador de ciudad abstracto y minimalista. Se diseñan viviendas y edificios con salas de baldosas ajustables, puertas y elementos como cama, ducha o cocina, y se observa cómo se cubren hambre, sueño, higiene y ocio. Encargos guiados, de una persona a la ciudad entera. Cada diseño medido funciona como módulo cerrado en complejos y ciudad.">
+<title>Ciudad RGB: líneas</title>
+<meta name="claude:search" content="Juego de optimización minimalista. Se colocan elementos (camas, duchas, cocinas, consultas) sobre líneas de un solo sentido y la gente los recorre en cola, decidiendo solo en las intersecciones según sus necesidades. Varios elementos se unen en un sistema con estadísticas propias, y los sistemas forman viviendas, servicios y barrios. Entre Factorio y Mini Metro.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light;--bg:#eceeef;--card:#fff;--ink:#25292d;--mut:#5f676f;--line:#d5d9dc;--r:#d83a34;--g:#23934a;--b:#2b5fd9}
 *{box-sizing:border-box;min-width:0}html,body{height:100%;margin:0;overflow:hidden}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.35 Jost,Futura,"Century Gothic",sans-serif;-webkit-user-select:none;user-select:none}
-button,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px}button,select{cursor:pointer;touch-action:manipulation}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:1px}button:disabled{opacity:.4;cursor:default}
 .on,.main{background:var(--ink);color:#fff;border-color:var(--ink)}[hidden]{display:none!important}
-header{background:var(--card);padding:7px 12px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
-#stats{display:flex;gap:4px 18px;flex:1 1 340px;justify-content:space-between;max-width:560px}#stats p{margin:0;line-height:1.05}#stats b{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}#stats small{font-size:13px;color:var(--mut)}#stats .bad{color:var(--r)}
-#lens{display:flex;gap:6px;flex:1 1 260px;max-width:420px}#lens button{flex:1;min-height:44px;padding:3px 8px;text-align:left;font-size:14px;line-height:1.2}#lens i{display:block;height:6px;border-radius:3px;background:#e3e6e8;margin-top:3px;overflow:hidden}#lens i i{margin:0;width:0;background:var(--c)}
-#clock{position:relative;background:#e3e6e8;font-size:15px;text-align:center;padding:4px 10px;overflow:hidden}#clock i{position:absolute;inset:0 auto 0 0;background:#cbd2d7}#clock span{position:relative}
+header{background:var(--card);padding:6px 12px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
+#stats{display:flex;gap:4px 14px;flex:1 1 320px;justify-content:space-between;max-width:560px}#stats p{margin:0;line-height:1.05}#stats b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}#stats small{font-size:13px;color:var(--mut)}#stats .bad{color:var(--r)}
+#rgb{display:flex;gap:6px;flex:1 1 260px;max-width:460px}#rgb button{flex:1;min-height:44px;padding:3px 8px;text-align:left;font-size:14px;line-height:1.2}#rgb i{display:block;height:6px;border-radius:3px;background:#e3e6e8;margin-top:3px;overflow:hidden}#rgb i i{margin:0;width:0;background:var(--c)}
+#time{display:flex;align-items:center;gap:8px;background:#e3e6e8;padding:4px 10px}#time svg{flex:none;width:44px;height:44px}#time p{margin:0;flex:1;line-height:1.15;font-size:14px;color:var(--mut)}#time b{font-size:18px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#speed{display:flex;gap:3px}#speed button{min-width:44px;padding:0 4px;font-size:15px}
 main{position:relative;flex:1;overflow:hidden}#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
-#top{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;pointer-events:none}#top button{pointer-events:auto;flex:0 1 96px;padding:0 2px;font-size:15px;white-space:nowrap}#back{margin-right:auto}
+#top{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;pointer-events:none}#top button{pointer-events:auto;flex:0 1 92px;padding:0 4px;font-size:15px}#back{margin-right:auto}
 #toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:8px 14px;font-size:15px;width:max-content;max-width:86%;text-align:center;pointer-events:none}
-#card{position:absolute;left:8px;right:8px;bottom:8px;max-width:480px;margin:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 4px 18px #25292d1f;max-height:78%;overflow:auto}
-#card h2{margin:0 0 2px;font-size:19px;line-height:1.2;font-weight:600}#card p{margin:0 0 8px;font-size:15px;color:var(--mut)}#card .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#card .row>*{flex:1 1 76px;font-size:15px;padding:0 6px}#card .step{padding:0;flex-basis:120px}
+#card{position:absolute;left:8px;right:8px;bottom:8px;max-width:480px;margin:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 4px 18px #25292d1f;max-height:80%;overflow:auto}
+#card h2{margin:0 0 2px;font-size:19px;line-height:1.2;font-weight:600}#card p{margin:0 0 8px;font-size:15px;color:var(--mut)}#card p b{color:var(--ink);font-weight:500}#card .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#card .row>*{flex:1 1 76px;font-size:15px;padding:0 6px}
+.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0}.kp div{font-size:13px;color:var(--mut);line-height:1.15}.kp b{display:block;font-size:18px;font-weight:600;color:var(--ink)}
+.split{display:flex;height:24px;border-radius:7px;overflow:hidden;font-size:13px;margin:6px 0}.split span{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}.split span:nth-child(1){background:var(--ink);color:#fff}.split span:nth-child(2){background:#c3cad0}.split span:nth-child(3){background:#f0a05c}
+.bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px;margin:4px 0}.bar{display:grid;grid-template-columns:74px 1fr 24px;gap:6px;align-items:center;font-size:14px}.bar i{height:7px;border-radius:4px;background:#e3e6e8;overflow:hidden}.bar i i{display:block;height:7px;background:var(--c)}
+#card ul{list-style:none;margin:0 0 4px;padding:0;font-size:15px}#card li{padding-left:24px;position:relative;margin-bottom:3px}#card li::before{content:'';position:absolute;left:0;top:3px;width:14px;height:14px;border:2px solid #9aa2a9;border-radius:50%}#card li.ok::before{background:var(--g);border-color:var(--g)}#card li.ok{color:var(--mut)}
 .fold{display:flex;gap:8px;align-items:center}.fold h2{flex:1}.fold button{flex:none;font-size:15px}
-.split{display:flex;height:26px;border-radius:7px;overflow:hidden;font-size:13px;margin-bottom:4px}.split span{display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}.split span:nth-child(1){background:var(--ink);color:#fff}.split span:nth-child(2){background:#c3cad0}.split span:nth-child(3){background:#f0a05c}
-.kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}.kp div{font-size:13px;color:var(--mut);line-height:1.15}.kp b{display:block;font-size:19px;font-weight:600;color:var(--ink)}
-.bar{display:grid;grid-template-columns:72px 1fr 30px;gap:8px;align-items:center;font-size:15px;margin-bottom:3px}.bar i{height:8px;border-radius:4px;background:#e3e6e8;overflow:hidden}.bar i i{display:block;background:var(--c)}
-#needs{display:flex;gap:6px;flex:1 1 300px;max-width:520px}#needs div{flex:1;font-size:13px;line-height:1.2;padding:4px 0 6px}#needs i{display:block;height:8px;border-radius:4px;background:#e3e6e8;margin-top:4px;overflow:hidden}#needs i i{margin:0;background:var(--ink)}#needs .low i i{background:#e0701f}
-#card ul{list-style:none;margin:0 0 4px;padding:0;font-size:15px;line-height:1.35}#card li{padding-left:24px;position:relative;margin-bottom:3px}#card li::before{content:'';position:absolute;left:0;top:3px;width:14px;height:14px;border:2px solid #9aa2a9;border-radius:50%}#card li.ok::before{background:var(--g);border-color:var(--g)}#card li.ok{color:var(--mut)}
-.step{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;font-size:15px;justify-content:space-between}.step button{border:0;min-width:40px;font-size:20px;padding:0}
+.step{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px}.step button{border:0;min-width:40px;font-size:20px;padding:0}
 .lib{display:flex;flex-direction:column;gap:6px;margin:6px 0}.lib button{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px}.lib small{color:var(--mut);font-size:14px}
-#card input[type=text]{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit}
-#card input{width:100%;height:32px;accent-color:var(--ink)}
-#tabs{display:flex;gap:4px;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:6px 8px 0}#tabs button{flex:none;border-color:transparent;font-size:15px;padding:0 12px;min-height:44px}#tabs .on{background:#e3e6e8;color:var(--ink)}
-footer{background:var(--card);display:flex;gap:6px;overflow-x:auto;padding:6px 8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}footer button{flex:none;width:96px;padding:5px 3px;display:flex;flex-direction:column;align-items:center;font-size:14px;line-height:1.15;min-height:88px}footer canvas{width:60px;height:42px}footer small{font-size:13px;color:var(--mut)}footer .on small{color:#dfe3e6}
-@media(max-width:520px){header{padding:6px 10px}#stats b{font-size:17px}#stats{gap:4px 8px}}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border-top:1px solid var(--line);padding:6px 8px 0}#tabs button{flex:none;border-color:transparent;font-size:15px;padding:0 10px}#tabs .on{background:#e3e6e8;color:var(--ink)}#tabs select,#tabs input{flex:1 1 140px;font-size:16px;padding:0 8px}
+footer{background:var(--card);display:flex;gap:6px;overflow-x:auto;padding:6px 8px;padding-bottom:max(8px,env(safe-area-inset-bottom));min-height:104px}footer button{flex:none;width:98px;padding:5px 3px;display:flex;flex-direction:column;align-items:center;font-size:14px;line-height:1.1;min-height:88px}footer canvas{width:60px;height:40px}footer small{font-size:13px;color:var(--mut)}footer .on small{color:#dfe3e6}footer p{margin:auto;color:var(--mut)}
+@media(max-width:520px){header{padding:6px 10px}#stats b{font-size:16px}#stats{gap:4px 8px}}
 </style></head><body>
-<header><div id="stats"></div><div id="lens" role="group" aria-label="Ver un solo componente"></div><div id="needs" hidden></div></header>
-<div id="clock"><i></i><span></span></div>
+<header><div id="stats"></div><div id="rgb" role="group" aria-label="Colores"></div></header>
+<div id="time"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#fff" stroke="#25292d" stroke-width="2"/><path id="night" fill="#25292d"/><circle cx="22" cy="22" r="10" fill="#fff"/><line id="hand" x1="22" y1="22" x2="22" y2="6" stroke="#d83a34" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="22" r="3" fill="#25292d"/></svg><p><b id="hour">00:00</b><br><span id="when"></span></p><div id="speed" role="group" aria-label="Velocidad"></div></div>
 <main><canvas id="cv" aria-label="Plano"></canvas>
-<div id="top"><button id="back" class="main">Volver</button><button id="speed">Ritmo 1×</button><button id="heat" aria-pressed="false">Calor</button><button id="undo">Deshacer</button><button id="menu">Estado</button></div>
+<div id="top"><button id="back" class="main">Volver</button><button id="heat" aria-pressed="false">Calor</button><button id="undo">Deshacer</button><button id="menu">Planos</button></div>
 <div id="toast" role="status" hidden></div><section id="card" hidden></section></main>
-<nav id="tabs" aria-label="Categorías"></nav><footer id="pal" aria-label="Piezas"></footer>
+<nav id="tabs" aria-label="Herramientas"></nav><footer id="pal" aria-label="Piezas"></footer>
 <script>/*APP*/</script></body></html>

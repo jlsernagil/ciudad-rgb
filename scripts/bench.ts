@@ -1,4 +1,6 @@
-// Mide todos los diseños base. Útil para equilibrar el catálogo.
-import { designCost } from '../src/core/design.ts';
-import { baseLibrary } from '../src/core/measure.ts';
-const l = baseLibrary(); console.table(Object.fromEntries(Object.values(l).map(b => [b.id, { coste: designCost(b, l), estancia: b.prof?.t, aforo: b.prof?.cap, porMinuto: b.prof?.perMin, servicio: b.prof?.split[0], camino: b.prof?.split[1], cola: b.prof?.split[2], efecto: b.prof?.eff.join(' / ') }])));
+// Estadísticas de cada sistema de serie. Útil para equilibrar el catálogo.
+import { cost, type Library } from '../src/core/plan.ts';
+import { measure } from '../src/core/sim.ts';
+import { BASE } from '../src/data/base.ts';
+const lib: Library = {}; for (const f of BASE) { const p = f(lib); lib[p.id] = p; measure(p, lib); }
+console.table(Object.fromEntries(Object.values(lib).map(p => [p.id, { coste: cost(p, lib), aforo: p.prof?.cap, porHora: p.prof?.perHour, sinNada: p.prof?.unmet, retrasos: p.prof?.late, libres: p.prof?.free, reparto: p.prof?.split.join(' / ') }])));

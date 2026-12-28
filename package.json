@@ -1,9 +1,9 @@
 {
   "name": "ciudad-rgb",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "Simulador de ciudad en tres escalas: interior, complejo y ciudad.",
+  "description": "Juego de optimización con líneas de un solo sentido y sistemas anidables.",
   "engines": {
     "node": ">=22.18"
   },
