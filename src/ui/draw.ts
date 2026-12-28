@@ -1,12 +1,12 @@
 // Dibujo en canvas. Recibe planos y gente; no conoce las reglas.
 import { NEEDS, type Need } from '../data/needs.ts';
 import { ELEMENTS, type Element } from '../data/elements.ts';
-import { DIR, grid, size, spec, step, turn, type Item, type Library, type Plan } from '../core/plan.ts';
+import { DIR, grid, spec, step, turn, type Item, type Library, type Plan } from '../core/plan.ts';
 import type { Shape } from '../core/sim.ts';
 export type C2 = CanvasRenderingContext2D;
-const INK = '#25292d', LINE = '#e1e6e9', TINT = ['#fbdedb', '#dbf1dd', '#dde6fb'], GREY = '#eceef0', SOLID = '#f6f1e4';
+const INK = '#25292d', EDGE = '#c4cbd0', ICON = '#a0a9af', ROUTE = '#bcc4ca', ARROW = '#a3acb3', TINT = ['#fdebe9', '#e9f6ea', '#e9effd'], GREY = '#f2f4f5', SOLID = '#f7f4ec';
 /** Color del elemento: el de lo que más aporta. */
-export function tint(e: Element) { const s = [0, 0, 0]; for (const [k, v] of Object.entries({ ...e.aura, ...e.eff })) if (v! > 0) s[NEEDS[k as Need].c] += v!; const m = Math.max(...s); return m ? TINT[s.indexOf(m)] : e.solid ? SOLID : e.give ? '#fbf0d2' : GREY; }
+export function tint(e: Element) { const s = [0, 0, 0]; for (const [k, v] of Object.entries({ ...e.aura, ...e.eff })) if (v! > 0) s[NEEDS[k as Need].c] += v!; const m = Math.max(...s); return m ? TINT[s.indexOf(m)] : e.solid ? SOLID : e.give ? '#fcf5df' : GREY; }
 /** Iconos de los elementos, dibujados mirando hacia abajo (su frente). */
 function furniture(c: C2, f: string, w: number, h: number) {
   const m = w / 2; c.beginPath(); const R = (x: number, y: number, a: number, b: number, r = .06) => c.roundRect(x, y, a, b, r), O = (x: number, y: number, r: number) => { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); }, L = (a: number, b: number, x: number, y: number) => { c.moveTo(a, b); c.lineTo(x, y); };
@@ -65,30 +65,33 @@ function furniture(c: C2, f: string, w: number, h: number) {
 export function place(c: C2, it: Item, w: number, h: number) { c.translate(it.x, it.y); if (it.r === 1) { c.translate(h, 0); c.rotate(Math.PI / 2); } else if (it.r === 2) { c.translate(w, h); c.rotate(Math.PI); } else if (it.r === 3) { c.translate(0, w); c.rotate(-Math.PI / 2); } }
 const minis = new Map<string, HTMLCanvasElement>(); export const forget = () => minis.clear();
 function mini(p: Plan, lib: Library) { let m = minis.get(p.id); if (m) return m; m = document.createElement('canvas'); const z = 26, c = m.getContext('2d')!; m.width = p.W * z; m.height = p.H * z; minis.set(p.id, m); c.scale(z, z); plan(c, p, lib, .05, true); return m; }
-export function piece(c: C2, it: Item, lib: Library, lw: number, o: { bad?: boolean; icon?: boolean } = {}) {
-  const s = spec(it, lib); c.save(); place(c, it, s.w, s.h); c.lineCap = 'round'; c.lineJoin = 'round';
-  if (s.el) { if (!o.icon) { c.fillStyle = o.bad ? '#f6c9c6' : tint(s.el); c.beginPath(); c.roundRect(.04, .04, s.w - .08, s.h - .08, .16); c.fill(); c.lineWidth = lw; c.strokeStyle = s.solid ? '#a59a7c' : '#8b949b'; c.stroke(); } c.lineWidth = lw * 1.1; c.strokeStyle = '#5a636a'; furniture(c, s.el.icon, s.w, s.h); }
-  else { c.fillStyle = o.bad ? '#f6c9c6' : '#fff'; c.beginPath(); c.roundRect(.04, .04, s.w - .08, s.h - .08, .22); c.fill(); c.save(); c.clip(); c.globalAlpha = .62; c.drawImage(mini(s.plan!, lib), .06, .06, s.w - .12, s.h - .12); c.restore(); c.globalAlpha = 1; c.lineWidth = lw * 2.4; c.strokeStyle = INK; c.stroke(); }
+/** Puerta de una pieza: hueca al entrar, llena al salir. */
+function port(c: C2, x: number, y: number, d: number, out: boolean, z: number, lw: number) { const [u, v] = DIR[d]; c.beginPath(); c.moveTo(x + u * z, y + v * z); c.lineTo(x - u * z * .7 - v * z * .9, y - v * z * .7 + u * z * .9); c.lineTo(x - u * z * .7 + v * z * .9, y - v * z * .7 - u * z * .9); c.closePath(); c.fillStyle = out ? ARROW : '#fff'; c.strokeStyle = ARROW; c.lineWidth = lw; c.fill(); c.stroke(); }
+export function piece(c: C2, it: Item, lib: Library, lw: number, o: { bad?: boolean; lift?: boolean } = {}) {
+  const s = spec(it, lib); c.save(); place(c, it, s.w, s.h); c.lineCap = 'round'; c.lineJoin = 'round'; if (o.lift) { c.shadowColor = '#25292d33'; c.shadowBlur = 12; c.shadowOffsetY = 3; }
+  c.fillStyle = o.bad ? '#f9d5d2' : s.el ? tint(s.el) : '#fff'; c.beginPath(); c.roundRect(.07, .07, s.w - .14, s.h - .14, .18); c.fill(); c.shadowColor = 'transparent'; c.lineWidth = lw; c.strokeStyle = s.el ? EDGE : '#8b949b'; c.stroke();
+  if (s.el) { c.lineWidth = lw; c.strokeStyle = ICON; c.save(); c.translate(s.w * .09, s.h * .09); c.scale(.82, .82); furniture(c, s.el.icon, s.w, s.h); c.restore(); }
+  else { c.save(); c.clip(); c.globalAlpha = .75; c.drawImage(mini(s.plan!, lib), .16, .16, s.w - .32, s.h - .32); c.restore(); }
   c.restore();
+  if (s.in && s.out) { const a = turn(it, s, s.in), b = turn(it, s, s.out), i = (s.inD + it.r) % 4, z = (s.outD + it.r) % 4; port(c, a[0] + .5 - DIR[i][0] * .42, a[1] + .5 - DIR[i][1] * .42, i, false, .1, lw); port(c, b[0] + .5 + DIR[z][0] * .42, b[1] + .5 + DIR[z][1] * .42, z, true, .1, lw); }
 }
-/** Flecha de sentido en el borde entre dos baldosas. */
-function chevron(c: C2, x: number, y: number, d: number, z: number) { const [u, v] = DIR[d]; c.moveTo(x - u * z - v * z, y - v * z - u * z); c.lineTo(x + u * z * .6, y + v * z * .6); c.lineTo(x - u * z + v * z, y - v * z + u * z); }
-export function lines(c: C2, p: Plan, lib: Library, lw: number, mini = false) {
-  const g = grid(p, lib), at = (q: number): [number, number] => [q % p.W + .5, Math.floor(q / p.W) + .5], seg: [number, number, number][] = [];
-  for (let q = 0; q < p.out.length; q++) for (let d = 0; d < 4; d++) if (p.out[q] & 1 << d) { const b = step(p, q, d); if (b >= 0) seg.push([q, b, d]); }
-  c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = .56; c.strokeStyle = mini ? '#d3dadf' : LINE; c.beginPath(); for (const [a, b] of seg) { const A = at(a), B = at(b); c.moveTo(...A); c.lineTo(...B); } c.stroke(); if (mini) return;
-  const T = (list: typeof seg) => { c.beginPath(); for (const [a, , d] of list) { const A = at(a); chevron(c, A[0] + DIR[d][0] * .5, A[1] + DIR[d][1] * .5, d, .1); } c.stroke(); }; c.lineWidth = Math.max(.045, lw * 1.5); c.strokeStyle = '#7d878f'; T(seg);
-  for (let q = 0; q < p.out.length; q++) { const n = [0, 1, 2, 3].filter(d => p.out[q] & 1 << d).length; if (n > 1 && !g[q]?.s.plan) { const [x, y] = at(q); c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.fillStyle = '#fff'; c.strokeStyle = INK; c.lineWidth = lw * 1.8; c.beginPath(); c.rect(-.15, -.15, .3, .3); c.fill(); c.stroke(); c.restore(); } }
-}
-export function gates(c: C2, p: Plan, lib: Library, lw: number) {
-  const tri = (x: number, y: number, d: number, fill: string) => { c.beginPath(); chevron(c, x, y, d, .2); c.closePath(); c.fillStyle = fill; c.strokeStyle = '#4c555c'; c.lineWidth = lw * 1.4; c.fill(); c.stroke(); };
-  if (p.type !== 'barrio') { const y = (q: number) => Math.floor(q / p.W) + .5; tri(p.in % p.W - .3, y(p.in), 0, '#fff'); tri(p.exit % p.W + 1.35, y(p.exit), 0, '#4c555c'); }
-  for (const it of p.items) if (it.sys) { const s = spec(it, lib), D = (l: number) => (l + it.r) % 4, a = turn(it, s, s.in!), b = turn(it, s, s.out!); tri(a[0] + .5 - DIR[D(0)][0] * .4, a[1] + .5 - DIR[D(0)][1] * .4, D(0), '#fff'); tri(b[0] + .5 + DIR[D(0)][0] * .4, b[1] + .5 + DIR[D(0)][1] * .4, D(0), '#4c555c'); }
+/** Rutas: una línea fina con curvas suaves y una flecha discreta cada dos baldosas. */
+export function lines(c: C2, p: Plan, lib: Library, lw: number, small = false) {
+  const g = grid(p, lib), at = (q: number): [number, number] => [q % p.W + .5, Math.floor(q / p.W) + .5], heads: [number, number, number][] = [], forks: [number, number][] = [];
+  c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = small ? .1 : Math.max(.03, lw * 1.15); c.strokeStyle = ROUTE; c.beginPath();
+  for (let q = 0; q < p.out.length; q++) {
+    if (g[q]) continue; const [x, y] = at(q), outs = [0, 1, 2, 3].filter(d => p.out[q] & 1 << d), ins = [0, 1, 2, 3].filter(d => { const o = step(p, q, (d + 2) % 4); return o >= 0 && p.out[o] & 1 << d; }); if (!outs.length && !ins.length) continue;
+    if (q === p.in && p.type !== 'barrio' && !ins.length) ins.push(0); if (q === p.exit && p.type !== 'barrio' && !outs.length) outs.push(0);
+    for (const i of ins) for (const o of outs) { const [a, b] = DIR[i], [u, v] = DIR[o]; c.moveTo(x - a * .5, y - b * .5); if (i === o) c.lineTo(x + u * .5, y + v * .5); else { c.lineTo(x - a * .24, y - b * .24); c.quadraticCurveTo(x, y, x + u * .24, y + v * .24); c.lineTo(x + u * .5, y + v * .5); } if (i === o && ins.length + outs.length === 2 && (q % p.W + Math.floor(q / p.W)) % 2 === 0) heads.push([x, y, o]); }
+    if (!ins.length) for (const o of outs) { c.moveTo(x, y); c.lineTo(x + DIR[o][0] * .5, y + DIR[o][1] * .5); } if (!outs.length) for (const i of ins) { c.moveTo(x - DIR[i][0] * .5, y - DIR[i][1] * .5); c.lineTo(x, y); }
+    if (outs.length > 1) { forks.push([x, y]); for (const o of outs) heads.push([x + DIR[o][0] * .36, y + DIR[o][1] * .36, o]); }
+  } c.stroke(); if (small) return;
+  c.strokeStyle = ARROW; c.lineWidth = Math.max(.03, lw * 1.15); c.beginPath(); const z = .07; for (const [x, y, d] of heads) { const [u, v] = DIR[d]; c.moveTo(x - u * z - v * z, y - v * z + u * z); c.lineTo(x + u * z * .5, y + v * z * .5); c.lineTo(x - u * z + v * z, y - v * z - u * z); } c.stroke();
+  for (const [x, y] of forks) { c.beginPath(); c.arc(x, y, .1, 0, 7); c.fillStyle = '#fff'; c.strokeStyle = '#7d878f'; c.lineWidth = lw * 1.2; c.fill(); c.stroke(); }
 }
 export function plan(c: C2, p: Plan, lib: Library, lw: number, small = false, skip = 0) {
-  if (small) { c.fillStyle = '#fbfbfb'; c.fillRect(0, 0, p.W, p.H); }
-  // Primero la base de cada pieza, luego la línea y encima el dibujo: así se ve que se pasa por ella
-  for (const it of p.items) if (it.id !== skip && it.t) piece(c, it, lib, lw); lines(c, p, lib, lw, small); for (const it of p.items) if (it.id !== skip) piece(c, it, lib, lw, { icon: !!it.t }); if (!small) gates(c, p, lib, lw);
+  if (small) { c.fillStyle = '#fff'; c.fillRect(0, 0, p.W, p.H); } lines(c, p, lib, lw, small); for (const it of p.items) if (it.id !== skip) piece(c, it, lib, lw);
+  if (!small && p.type !== 'barrio') { const y = (q: number) => Math.floor(q / p.W) + .5; port(c, p.in % p.W - .16, y(p.in), 0, false, .16, lw); port(c, p.exit % p.W + 1.18, y(p.exit), 0, true, .16, lw); }
 }
 export function figure(c: C2, ty: Shape, x: number, y: number, r: number) {
   c.beginPath(); if (ty === 'circulo') c.arc(x, y, r, 0, 7); else if (ty === 'cuadrado') c.rect(x - r * .88, y - r * .88, r * 1.76, r * 1.76);

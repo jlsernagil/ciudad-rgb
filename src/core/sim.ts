@@ -29,7 +29,7 @@ export class Sim {
   constructor(plan: Plan, lib: Library, residents = 0) {
     this.plan = plan; this.lib = lib; const N = plan.W * plan.H; this.g = grid(plan, lib); this.occ = Array(N).fill(null); this.at = Array(N).fill(null); this.heat = new Float32Array(N); this.adj = Array.from({ length: N }, () => []); this.radj = Array.from({ length: N }, () => []); this.tile = plan.type === 'barrio' ? .8 : .4;
     for (const it of plan.items) this.node(it);
-    for (let c = 0; c < N; c++) { const n = this.at[c]; if (n?.plan && n.inC !== n.outC && c === n.inC) { this.join(c, n.outC); continue; } for (let d = 0; d < 4; d++) if (plan.out[c] & 1 << d) { const b = step(plan, c, d); if (b >= 0) this.join(c, b); } }
+    for (let c = 0; c < N; c++) { const n = this.at[c]; if (n?.el) { const i = n.cells.indexOf(c); if (i < n.cells.length - 1) { this.join(c, n.cells[i + 1]); continue; } } if (n?.plan && n.inC !== n.outC && c === n.inC) { this.join(c, n.outC); continue; } for (let d = 0; d < 4; d++) if (plan.out[c] & 1 << d) { const b = step(plan, c, d); if (b >= 0) this.join(c, b); } }
     this.beds = this.nodes.filter(n => n.ok).reduce((a, n) => a + (n.el ? (n.el.eff.sueno || 0) >= 75 ? n.cap : 0 : n.plan!.type === 'vivienda' ? n.cap : 0), 0);
     this.mode = plan.type === 'barrio' ? 'barrio' : plan.type === 'vivienda' ? 'vivienda' : 'visitas'; this.start = this.t = this.mode === 'visitas' ? 9 * HOUR : this.mode === 'vivienda' ? 17 * HOUR : 6.4 * HOUR;
     this.check(); this.per = 8; this.warm = 8; const count = this.mode === 'visitas' ? 0 : residents || plan.people || Math.max(1, this.beds);
@@ -37,11 +37,13 @@ export class Sim {
     for (let i = 0; i < count; i++) { const p = this.person(i); this.people.push(p); if (this.mode === 'barrio') { const h = this.nodes.filter(n => n.plan?.type === 'vivienda').find(n => this.people.filter(q => q.home === n.it.id).length < n.cap); if (!h) { this.people.pop(); break; } p.home = h.it.id; for (const k of KEYS) p.n[k] = h.plan!.prof!.levels?.[k] ?? p.n[k]; p.n.sueno = 95; this.enter(p, h, rnd(5, 90)); p.gain = {}; } else p.back = this.t + 5 + i * rnd(8, 22); }
   }
   private join(a: number, b: number) { this.adj[a].push(b); this.radj[b].push(a); }
+  private span(a: number, b: number) { const W = this.plan.W; return Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W)); }
   private node(it: Item) {
-    const cells: number[] = []; let inC = -1, outC = -1; for (let c = 0; c < this.g.length; c++) { const q = this.g[c]; if (q?.it !== it) continue; if (q.kind === 'use') cells.push(c); if (q.kind === 'in' || q.kind === 'both') inC = c; if (q.kind === 'out' || q.kind === 'both') outC = c; }
+    const cells: number[] = []; let inC = -1, outC = -1; for (let c = 0; c < this.g.length; c++) { const q = this.g[c]; if (q?.it !== it) continue; if (q.kind !== 'solid') cells.push(c); if (q.kind === 'in' || q.kind === 'both') inC = c; if (q.kind === 'out' || q.kind === 'both') outC = c; }
+    cells.sort((a, b) => this.span(a, inC) - this.span(b, inC));
     const s = this.g.find(q => q?.it === it)?.s; if (!s || s.solid) return; const el = s.el, pf = s.plan?.prof, aura: Partial<Levels> = {};
     if (el) for (const o of near(this.plan, it, this.lib, o => !!o.t && !!ELEMENTS[o.t].aura, 2)) for (const [k, v] of Object.entries(ELEMENTS[o.t!].aura!)) aura[k as Need] = Math.min(35, (aura[k as Need] || 0) + v!);
-    const n: Node = { it, name: s.name, el, plan: s.plan, cells: el ? cells : [inC], inC: el ? cells[0] : inC, outC: el ? cells[cells.length - 1] : outC, cap: el ? cells.length : pf?.cap || 0, n: 0, busy: 0, uses: 0, queue: 0, bonus: 1, aura, ok: el ? placed(this.plan, it, this.lib) : !!pf, req: el ? el.req : pf?.req, give: el ? el.give : pf?.give, slots: [] };
+    const n: Node = { it, name: s.name, el, plan: s.plan, cells: el ? cells : [inC], inC, outC, cap: el ? cells.length : pf?.cap || 0, n: 0, busy: 0, uses: 0, queue: 0, bonus: 1, aura, ok: el ? placed(this.plan, it, this.lib) : !!pf, req: el ? el.req : pf?.req, give: el ? el.give : pf?.give, slots: [] };
     if (s.plan) for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) for (const [a, b] of [[-.22, -.22], [.22, -.22], [-.22, .22], [.22, .22]]) { const [u, v] = turn(it, s, [x, y]); n.slots.push([u + .5 + a, v + .5 + b]); }
     for (const c of n.cells) this.at[c] = n; if (outC >= 0) this.at[outC] = n; this.nodes.push(n);
   }
@@ -90,13 +92,19 @@ export class Sim {
   private fieldAt(n: Node, c: number) { return this.field(n)[c]; }
   /** En una intersección: elige lo que más falta le hace, descontando distancia y cola, y toma esa rama. */
   private decide(p: Person): number {
-    const o = this.adj[p.c]; if (o.length < 2) return o[0] ?? -1; let best = o[0], bs = -Infinity, goal: Node | null = null;
+    const o = this.adj[p.c]; if (o.length < 2) return o[0] ?? -1; const R = this.plan.rules?.[p.c]; if (R && !this.at[p.c]) { const to = this.rule(p, R); if (to >= 0) return to; } let best = o[0], bs = -Infinity, goal: Node | null = null;
     const near = (d: Float32Array) => o.reduce((a, c) => d[c] < d[a] ? c : a, o[0]);
     if (this.leaving(p) && this.hour >= READY) { const d = this.field(null); if (d[near(d)] < 1e9) { p.goal = 'la salida'; p.goalId = EXIT; return near(d); } }
     for (const [n, v] of this.score(p, p.c)) { const d = this.field(n), c = near(d); if (!(d[c] < 1e9)) continue; const s = v - d[c] * .5 - (n.plan ? Math.max(0, n.n - n.cap + 1) * 4 : n.cells.filter(q => this.occ[q] && this.occ[q] !== p).length / n.cells.length * 14) - (this.occ[c] ? 3 : 0); if (s > bs) { bs = s; best = c; goal = n; } }
     if (this.mode === 'visitas' && bs < 8 || this.leaving(p) && bs < 12) { const d = this.field(null); if (d[near(d)] < 1e9) { p.goal = 'la salida'; p.goalId = EXIT; return near(d); } }
     if (!goal) { p.goal = ''; p.goalId = 0; const d = this.field(null), inner = this.mode === 'vivienda' ? o.filter(c => !(this.adj[c].length === 0) && c !== this.plan.exit && (d[c] === Infinity || d[c] > 1)) : o; return (inner.length ? inner : o)[Math.floor(Math.random() * (inner.length || o.length))]; }
     p.goal = goal.name.toLowerCase(); p.goalId = goal.it.id; if (p.wait > 12 && this.occ[best]) { const alt = o.find(c => !this.occ[c]); if (alt !== undefined) return alt; } return best;
+  }
+  /** Árbol de decisión definido por el jugador: la primera condición que se cumple manda; si ninguna, la rama «el resto». */
+  private rule(p: Person, R: Record<number, string>) {
+    let rest = -1; for (let d = 0; d < 4; d++) { const c = step(this.plan, p.c, d), k = R[d]; if (!k || c < 0 || !this.adj[p.c].includes(c)) continue; const [t, v] = k.split(':'), h = this.hour;
+      if (t === 'resto') rest = c; else if (t === 'falta' ? p.n[v as Need] < 50 : t === 'lleva' ? p.carry === v : t === 'libre' ? !this.occ[c] : t === 'hora' ? v === 'manana' ? h >= 5 && h < 12 : v === 'tarde' ? h >= 12 && h < 21 : h >= 21 || h < 5 : t === 'salir' && this.leaving(p)) return c; }
+    return rest;
   }
   // ---------- Movimiento ----------
   private use(p: Person, n: Node) {

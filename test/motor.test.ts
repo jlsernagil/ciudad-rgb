@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TASKS } from '../src/data/campaign.ts';
 import { ELEMENTS, TOKENS } from '../src/data/elements.ts';
 import { BASE, draw } from '../src/data/base.ts';
-import { area, clean, cost, fits, grid, group, link, type Library, type Plan } from '../src/core/plan.ts';
+import { area, clean, cost, fits, grid, group, link, snap, type Library, type Plan } from '../src/core/plan.ts';
 import { DAY, Sim, measure, refresh, target } from '../src/core/sim.ts';
 import { SOLUTIONS } from './solutions.ts';
 
@@ -23,7 +23,16 @@ test('una línea es de un solo sentido', () => {
   const l = lib(), p = line([], ['0,3 9r'], l), g = grid(p, l); link(p, 33, 2, g); assert.equal(p.out[33] & 1 << 2, 1 << 2); assert.equal(p.out[32] & 1, 0, 'el tramo contrario desaparece');
 });
 test('los muebles no se pisan y los elementos no se solapan', () => {
-  const l = lib(), p = line([['mesa', 4, 2]], ['0,3 9r'], l); assert.ok(!fits(p, { id: 9, t: 'mesa', x: 4, y: 3, r: 0 }, l), 'no sobre la línea'); assert.ok(!fits(p, { id: 9, t: 'silla', x: 4, y: 2, r: 0 }, l)); assert.ok(fits(p, { id: 9, t: 'silla', x: 4, y: 3, r: 0 }, l)); p.items.push({ id: 10, t: 'cama-individual', x: 6, y: 3, r: 0 }); clean(p, l); assert.equal(p.out[35], 0, 'la línea se corta ante un mueble');
+  const l = lib(), p = line([['mesa', 4, 2]], ['0,3 9r'], l); assert.ok(!fits(p, { id: 9, t: 'mesa', x: 0, y: 3, r: 0 }, l), 'no en la entrada'); assert.ok(!fits(p, { id: 9, t: 'silla', x: 4, y: 2, r: 0 }, l)); assert.ok(fits(p, { id: 9, t: 'silla', x: 4, y: 3, r: 0 }, l)); p.items.push({ id: 10, t: 'cama-individual', x: 6, y: 3, r: 0 }); clean(p, l); assert.equal(p.out[35], 0, 'la línea se corta ante un mueble');
+});
+test('a una pieza se entra por su entrada y se sale por su salida', () => {
+  const l = lib(), p = line([], ['0,3 9r'], l); p.items.push({ id: 1, t: 'inodoro', x: 4, y: 3, r: 0 }); clean(p, l); assert.equal(p.out[33], 1); assert.equal(p.out[34], 1); p.items[0].r = 1; clean(p, l); assert.equal(p.out[33], 0, 'girada, la línea ya no entra'); assert.equal(p.out[34], 0);
+  const g = grid(p, l); assert.ok(!link(p, 44, 3, g), 'no se entra por la salida'); assert.ok(link(p, 24, 1, g)); assert.ok(link(p, 34, 1, g));
+});
+test('dos piezas alineadas se conectan solas', () => { const l = lib(), p = line([], ['0,3 r'], l); p.out.fill(0); const a = { id: 1, t: 'nevera', x: 4, y: 3, r: 0 }, b = { id: 2, t: 'microondas', x: 5, y: 3, r: 0 }; p.items.push(a); snap(p, a, l); p.items.push(b); snap(p, b, l); assert.equal(p.out[34], 1); });
+test('el árbol de decisión manda sobre la necesidad', () => {
+  const l = lib(), p = line([['inodoro', 5, 2], ['fuente-de-agua', 5, 4]], ['0,3 9r', '3,3 u5rd', '3,3 d5ru'], l), via = (rules?: Plan['rules']) => { p.rules = rules; const s = new Sim(p, l); let up = 0, down = 0; run(s, 300, () => { for (const q of s.people) if (q.st === 'anda' && q.c === 33 && q.q < .3) { if (q.to === 23) up++; if (q.to === 43) down++; } }); return [up, down]; };
+  const free = via(); assert.ok(free[0] > 0 && free[1] > 0); const all = via({ 33: { 1: 'hora:noche', 3: 'resto' } }); assert.ok(all[0] > 0 && all[1] === 0, `${all}`); const thirst = via({ 33: { 1: 'falta:sed', 0: 'resto' } }); assert.ok(thirst[1] > 0 && thirst[0] === 0, `${thirst}`);
 });
 test('una sola plaza en la línea detiene a todos; en paralelo fluye', () => {
   const l = lib(), a = line([['banco-de-jardin', 3, 2]], ['0,3 9r'], l); a.items[0] = { id: 1, t: 'sillon', x: 4, y: 3, r: 0 }; const b = line([['sillon', 4, 2], ['sillon', 5, 2], ['sillon', 6, 2]], ['0,3 9r', '4,3 2u4r2d', '5,3 2u', '6,3 2u'], l); measure(a, l); measure(b, l); assert.ok(b.prof!.perHour > a.prof!.perHour * 1.8, `${a.prof!.perHour} frente a ${b.prof!.perHour}`);

@@ -14,7 +14,7 @@ src/ui/                Editor, dibujo y página
 
 ## Plano
 
-`Plan` guarda los elementos y, por baldosa, una máscara de cuatro bits con las direcciones de salida. Dos o más bits forman una intersección. `link` impide que un tramo vaya en los dos sentidos.
+`Plan` guarda los elementos y, por baldosa, una máscara de cuatro bits con las direcciones de salida. Dos o más bits forman una intersección. `link` impide que un tramo vaya en los dos sentidos y `can` obliga a entrar en cada pieza por su entrada y a salir por su salida. `snap` conecta una pieza recién colocada con sus vecinas.
 
 Cada elemento tiene plazas de uso, por las que pasa la línea, y partes que no se pisan. La mesa, por ejemplo, no se pisa nunca.
 
@@ -25,6 +25,8 @@ Algunos elementos entregan algo (`give`) que otros necesitan (`req`): la nevera 
 ## Decisión
 
 `decide` se llama solo al salir de una baldosa. Con una salida no hay nada que decidir. Con varias, puntúa cada pieza alcanzable: puntos útiles según la necesidad y la hora, menos distancia y cola.
+
+`Plan.rules` guarda los árboles de decisión: por intersección y salida, una condición como `falta:sueno`, `lleva:plato`, `hora:noche`, `libre`, `salir` o `resto`. Si ninguna se cumple, se decide por necesidad.
 
 ## Unir
 

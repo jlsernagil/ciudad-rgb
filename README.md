@@ -6,8 +6,21 @@ Juego de optimización minimalista. Colocas elementos, los unes con líneas de u
 
 - **Todo es una cola.** Cabe una persona por baldosa y nadie adelanta ni retrocede.
 - **Las líneas mandan.** Son de un solo sentido y no hay otro sitio por donde andar.
-- **Solo se decide en las intersecciones.** Cada persona toma la rama que lleva a lo que más falta le hace, descontando distancia y cola. Tras 12 minutos de espera, se rinde y sigue.
+- **Solo se decide en las intersecciones.** Cada persona toma la rama que lleva a lo que más falta le hace, descontando distancia y cola. Tras 12 minutos de espera, se rinde y sigue. Tocando la intersección se puede escribir un árbol de decisión propio: «si es de noche», «si le falta sueño», «si lleva un plato», «el resto».
+- **Cada elemento tiene una entrada y una salida.** Si la salida de uno queda frente a la entrada de otro, se conectan solos.
 - **Unir.** Varios elementos se cierran en un sistema con sus estadísticas. Un sistema puede formar parte de otro.
+
+## Manejo
+
+| Acción | Ratón y teclado | Móvil |
+|---|---|---|
+| Colocar | Elegir y hacer clic | Elegir y Colocar |
+| Mover | Arrastrar el elemento | Igual |
+| Trazar | Arrastrar desde una salida o una baldosa libre | Herramienta Línea, o desde una salida |
+| Quitar | Botón derecho, Mayús y arrastrar, o Supr | Herramienta Borrar |
+| Girar | Rueda sobre el elemento, Q o E | Botón Girar |
+| Acercar | Rueda sobre el fondo | Dos dedos |
+| Soltar, deshacer, pausar | Esc, Ctrl+Z, espacio | Botones |
 
 ## Los colores
 

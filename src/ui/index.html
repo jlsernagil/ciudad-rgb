@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Ciudad RGB: líneas</title>
-<meta name="claude:search" content="Juego de optimización minimalista. Se colocan elementos (camas, duchas, cocinas, consultas) sobre líneas de un solo sentido y la gente los recorre en cola, decidiendo solo en las intersecciones según sus necesidades. Varios elementos se unen en un sistema con estadísticas propias, y los sistemas forman viviendas, servicios y barrios. Entre Factorio y Mini Metro.">
+<meta name="claude:search" content="Juego de optimización minimalista. Se colocan elementos (camas, duchas, cocinas, consultas), se unen sus salidas y entradas con rutas de un solo sentido y la gente los recorre en cola. En las intersecciones se definen árboles de decisión. Varios elementos se unen en un sistema con estadísticas propias, y los sistemas forman viviendas, servicios y barrios. Entre Factorio y Mini Metro.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
 <style>
@@ -30,12 +30,17 @@ main{position:relative;flex:1;overflow:hidden}#cv{position:absolute;inset:0;widt
 .lib{display:flex;flex-direction:column;gap:6px;margin:6px 0}.lib button{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px}.lib small{color:var(--mut);font-size:14px}
 #tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border-top:1px solid var(--line);padding:6px 8px 0}#tabs button{flex:none;border-color:transparent;font-size:15px;padding:0 10px}#tabs .on{background:#e3e6e8;color:var(--ink)}#tabs select,#tabs input{flex:1 1 140px;font-size:16px;padding:0 8px}
 footer{background:var(--card);display:flex;gap:6px;overflow-x:auto;padding:6px 8px;padding-bottom:max(8px,env(safe-area-inset-bottom));min-height:104px}footer button{flex:none;width:98px;padding:5px 3px;display:flex;flex-direction:column;align-items:center;font-size:14px;line-height:1.1;min-height:88px}footer canvas{width:60px;height:40px}footer small{font-size:13px;color:var(--mut)}footer .on small{color:#dfe3e6}footer p{margin:auto;color:var(--mut)}
+#hint{position:absolute;left:12px;bottom:8px;margin:0;font-size:14px;color:var(--mut);pointer-events:none;display:none}#hint b{font-weight:500;color:var(--ink)}
+@media(hover:hover) and (min-width:900px){#hint{display:block}}
+@media(min-width:900px){#card{left:auto;right:12px;top:12px;bottom:auto;width:330px;max-height:calc(100% - 24px)}}
+#card label{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:center;font-size:15px;margin-bottom:6px}
 @media(max-width:520px){header{padding:6px 10px}#stats b{font-size:16px}#stats{gap:4px 8px}}
 </style></head><body>
 <header><div id="stats"></div><div id="rgb" role="group" aria-label="Colores"></div></header>
 <div id="time"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#fff" stroke="#25292d" stroke-width="2"/><path id="night" fill="#25292d"/><circle cx="22" cy="22" r="10" fill="#fff"/><line id="hand" x1="22" y1="22" x2="22" y2="6" stroke="#d83a34" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="22" r="3" fill="#25292d"/></svg><p><b id="hour">00:00</b><br><span id="when"></span></p><div id="speed" role="group" aria-label="Velocidad"></div></div>
 <main><canvas id="cv" aria-label="Plano"></canvas>
 <div id="top"><button id="back" class="main">Volver</button><button id="heat" aria-pressed="false">Calor</button><button id="undo">Deshacer</button><button id="menu">Planos</button></div>
+<p id="hint"><b>Arrastra</b> para trazar o mover, <b>botón derecho</b> o <b>Mayús</b> para borrar, <b>rueda</b> o <b>Q</b> y <b>E</b> para girar</p>
 <div id="toast" role="status" hidden></div><section id="card" hidden></section></main>
 <nav id="tabs" aria-label="Herramientas"></nav><footer id="pal" aria-label="Piezas"></footer>
 <script>/*APP*/</script></body></html>
