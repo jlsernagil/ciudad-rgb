@@ -20,6 +20,8 @@ export interface Profile {
 export interface Plan { id: string; name: string; type: PlanType; W: number; H: number; items: Item[]; out: number[]; in: number; exit: number; prof: Profile | null; why: string; stale: boolean; seq: number; people?: number;
   /** Sentido de la marcha al entrar y al salir, si no es hacia la derecha. */
   inD?: number; outD?: number;
+  /** Hora a la que suena el despertador. */
+  wake?: number;
   /** Árbol de decisión: por baldosa con varias salidas, qué condición lleva a cada una. Sin reglas, se decide por necesidad. */
   rules?: Record<number, Record<number, string>> }
 export type Library = Record<string, Plan>;

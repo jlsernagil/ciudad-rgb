@@ -52,6 +52,12 @@ test('mejorar un sistema mejora lo que lo contiene', () => {
   const l = lib(); l.p = line([['bano', 3, 2]], ['0,3 3r', '7,3 2r'], l); measure(l.p, l); const a = l.p.prof!.perHour, w = l.bano.items.find(i => i.t === 'ducha-rapida')!; l.bano.items = l.bano.items.filter(i => i !== w); refresh('bano', l); assert.ok(l.p.prof!.perHour > a, `${a} -> ${l.p.prof!.perHour}`);
 });
 test('en casa se cena, se duerme y se sale a trabajar', () => { const s = new Sim(base.estudio, base, 1); run(s, DAY * .7); const d = s.people[0].log.map(e => e[1]).join('|'); assert.match(d, /Se levanta/); assert.match(d, /Sale/); });
+test('cada elemento retiene a la persona el tiempo que necesita', () => {
+  const s = new Sim(base.estudio, base, 1), T: Record<string, number[]> = {}; let was: string | null = null, t0 = 0; run(s, DAY * 2, () => { const p = s.people[0], now = p.st === 'usa' ? p.at!.el!.id : null; if (now !== was) { if (was) (T[was] ||= []).push(s.t - t0); was = now; t0 = s.t; } });
+  const avg = (k: string) => T[k].reduce((a, b) => a + b, 0) / T[k].length; assert.ok(avg('inodoro') > 4 && avg('inodoro') < 6.5, `inodoro ${avg('inodoro')}`); for (const m of T['cama-individual']) assert.ok(m > 6.5 * 60 && m < 10.5 * 60, `cama ${m}`); assert.ok(avg('sillon') > 30, `sillón ${avg('sillon')}`);
+  const wake = s.people[0].log[0]; assert.equal(wake[1], 'Se levanta'); const h = wake[0] % DAY / 60; assert.ok(h > 6.2 && h < 6.9, `se levanta a las ${h}`);
+});
+test('el despertador cambia la hora de levantarse', () => { const l = lib(), p = structuredClone(l.estudio); p.wake = 5.5; const s = new Sim(p, l, 1); run(s, DAY * .7); const h = s.people[0].log[0][0] % DAY / 60; assert.ok(h < 5.9, String(h)); });
 test('en un barrio cada uno duerme en su casa', () => { const s = new Sim(base.barrio, base); run(s, 21 * 60); for (const p of s.people) assert.ok(p.st === 'dentro' && p.at!.it.id === p.home, `${p.name}: ${p.st}`); });
 test('todos los encargos se pueden cumplir', () => {
   for (const t of TASKS) { let why = '', ok = false; for (let i = 0; i < 6 && !ok; i++) { const l = lib(), p = structuredClone(SOLUTIONS[t.id](l)); if (t.elements.length) for (const it of p.items) if (it.t) assert.ok(t.elements.includes(it.t), `${t.id}: ${it.t} no está permitido`); measure(p, l, t.people); const c = { plan: p, prof: p.prof, cost: cost(p, l), area: area(p, l) }, bad = t.goals.filter(g => !g.ok(c)).map(g => g.text); ok = !bad.length; why = `${bad.join('; ')} ${p.why}`; } assert.ok(ok, `${t.id}: ${why}`); }

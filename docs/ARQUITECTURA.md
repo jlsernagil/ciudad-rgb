@@ -22,6 +22,10 @@ Cada elemento tiene plazas de uso, por las que pasa la línea, y partes que no s
 
 Algunos elementos entregan algo (`give`) que otros necesitan (`req`): la nevera da ingredientes, la cocina los cambia por un plato y la silla lo necesita. El valor de una nevera, para alguien con hambre, es lo que podrá comer después (`chain`, en `sim.ts`).
 
+## Cuánto dura cada cosa
+
+`stay` distingue tres casos: tiempo fijo (inodoro, ducha, comer, un turno de trabajo), hasta quedar satisfecho (`meta`: el sofá, la lectura o el gimnasio, según lo que falte) y hasta que suena el despertador (`Plan.wake`). En casa, quien ya está satisfecho sigue descansando si no hay nada más que hacer ni nadie espera el sitio.
+
 ## Decisión
 
 `decide` se llama solo al salir de una baldosa. Con una salida no hay nada que decidir. Con varias, puntúa cada pieza alcanzable: puntos útiles según la necesidad y la hora, menos distancia y cola.

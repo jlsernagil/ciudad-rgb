@@ -28,8 +28,8 @@ Mesilla con lámpara|1x1|lamp|0|6||# ~su8
 Descalzadora|1x1|chair|3|7|im12 ca6
 Escritorio de dormitorio|1x1|desk|45|15|fm15 cu5`,
 'Baño': `
-Inodoro|1x1|toilet|4|15|ba100
-Inodoro japonés|1x1|toilet|5|35|ba100 hi10 ca5
+Inodoro|1x1|toilet|5|15|ba100
+Inodoro japonés|1x1|toilet|6|35|ba100 hi10 ca5
 Urinario|1x1|urinal|2|8|ba80
 Bidé|1x1|toilet|3|10|hi18
 Lavabo|1x1*|sink|3|10|hi18 im8
@@ -382,5 +382,11 @@ for (const [cat, rows] of Object.entries(DATA)) for (const line of rows.trim().s
   const solid = x.includes('#'), must = !solid && !find('>') && !Object.values(e).some(v => v! > 0);
   ELEMENTS[id] = { id, name, cat, w, h, stretch: size.endsWith('*'), icon, t: +t, cost: +cost, eff: e, req: find('<'), give: find('>'), near: find('@'), solid, must, ...(aura ? { aura: eff(aura) } : {}) };
 }
+/** Cuánto se queda alguien: tiempo fijo, hasta cubrir la necesidad o hasta que suene el despertador. */
+export type Stay = 'fijo' | 'meta' | 'despertador';
+export const mainNeed = (e: Element) => (Object.entries(e.eff) as [Need, number][]).sort((a, b) => b[1] - a[1])[0]?.[0];
+export function stay(e: Element): Stay { const k = mainNeed(e); return (e.eff.sueno || 0) >= 75 ? 'despertador' : e.t >= 15 && k && !['comida', 'ahorro', 'cura', 'sueno'].includes(k) && !(e.req === 'entrada') ? 'meta' : 'fijo'; }
+/** Minutos en palabras: 5 min, 1 h 30 min, 8 h. */
+export const span = (m: number) => m < 1 ? `${Math.round(m * 60)} s` : m < 60 ? `${Math.round(m)} min` : `${Math.floor(Math.round(m) / 60)} h${Math.round(m) % 60 ? ` ${Math.round(m) % 60} min` : ''}`;
 export const CATEGORIES = Object.keys(DATA);
 export const isTable = (id: string) => ['mesa', 'mesa-redonda', 'mesa-de-cristal', 'mesa-de-restaurante'].includes(id);

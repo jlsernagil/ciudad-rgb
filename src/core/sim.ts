@@ -1,6 +1,6 @@
 // Simulación. Una persona por baldosa, siempre hacia delante por la línea: una cola detrás de otra.
 // Solo se decide en las intersecciones, y se decide por necesidad.
-import { ELEMENTS, TOKENS, type Element } from '../data/elements.ts';
+import { ELEMENTS, TOKENS, mainNeed, span, stay, type Element } from '../data/elements.ts';
 import { KEYS, NEEDS, rgb, type Levels, type Need } from '../data/needs.ts';
 import { grid, near, placed, step, turn, type Cell, type Item, type Library, type Plan, type Profile } from './plan.ts';
 
@@ -65,7 +65,7 @@ export class Sim {
   get day() { return Math.floor(this.t / DAY); }
   private person(i: number): Person {
     const n = Object.fromEntries(KEYS.map(k => [k, rnd(45, 70)])) as Levels, sh: Shape = i % 5 === 3 ? 'cuadrado' : i % 7 === 5 ? 'triangulo' : 'circulo';
-    return { id: this.seq++, name: NAMES[i % NAMES.length], sh, n, carry: '', st: 'fuera', c: -1, to: -1, q: 0, k: 0, T: 0, at: null, gain: {}, last: 0, lastT: -1e9, goal: '', goalId: 0, wait: 0, fresh: true, back: 0, day: -1, log: [], wake: 6.3 + Math.random() * .4, home: 0, t0: this.t, use: 0, queue: 0, walk: 0, offT: 0, used: [], mark: 0 };
+    return { id: this.seq++, name: NAMES[i % NAMES.length], sh, n, carry: '', st: 'fuera', c: -1, to: -1, q: 0, k: 0, T: 0, at: null, gain: {}, last: 0, lastT: -1e9, goal: '', goalId: 0, wait: 0, fresh: true, back: 0, day: -1, log: [], wake: (this.plan.wake ?? 6.5) + rnd(-.1, .2), home: 0, t0: this.t, use: 0, queue: 0, walk: 0, offT: 0, used: [], mark: 0 };
   }
   // ---------- Valor de cada cosa para cada persona ----------
   private weight(k: Need, p: Person) {
@@ -108,12 +108,20 @@ export class Sim {
   }
   // ---------- Movimiento ----------
   private use(p: Person, n: Node) {
-    if (!n.ok || !n.el) return false; const e = n.el; if (e.req && e.req !== p.carry) return false; const go = () => { p.st = 'usa'; p.at = n; p.gain = {}; let sleep = (e.eff.sueno || 0) >= 75 && this.mode !== 'visitas', T = e.t * rnd(.9, 1.1); if (sleep) { const h = this.hour; T = Math.max(60, (p.wake - h + (h > 12 ? 24 : 0)) * HOUR); } p.T = p.k = Math.max(.2, T); for (const k of KEYS) { const v = (e.eff[k] || 0) + (n.aura[k] && (e.eff[k] || e.t >= 15) ? n.aura[k]! : 0); if (v) p.gain[k] = v; } p.last = n.it.id; p.lastT = this.t; p.mark = this.t; this.note(p, n.name); n.uses++; return true; };
-    if (e.must) return go(); if (p.goalId === EXIT && this.hour >= READY && this.mode === 'vivienda') return false; if (this.leaving(p) && this.hour > 8.2 && e.t > 4) return false;
+    if (!n.ok || !n.el) return false; const e = n.el; if (e.req && e.req !== p.carry) return false; const go = () => { p.st = 'usa'; p.at = n; p.gain = {}; const how = stay(e); let T = e.t * rnd(.9, 1.1), part = 1; if (how === 'despertador' && this.mode !== 'visitas') { const h = this.hour; T = Math.max(60, (p.wake - h + (h > 12 ? 24 : 0)) * HOUR); }
+      // Lo que se hace hasta quedar satisfecho dura según lo que falte
+      else if (how === 'meta') { const k = mainNeed(e)!; part = Math.max(.35, Math.min(1, (100 - p.n[k]) / (e.eff[k]! + (n.aura[k] || 0)))); T *= part; } p.T = p.k = Math.max(.2, T); for (const k of KEYS) { const v = (e.eff[k] || 0) + (n.aura[k] && (e.eff[k] || e.t >= 15) ? n.aura[k]! : 0); if (v) p.gain[k] = v * part; } p.last = n.it.id; p.lastT = this.t; p.mark = this.t; this.note(p, `${n.name}, ${span(p.T)}`); n.uses++; return true; };
+    if (e.must) return go(); if (p.goalId === EXIT && this.hour >= READY && this.mode === 'vivienda') return false; if (this.leaving(p) && this.hour >= READY && (e.t > 5 || e.give)) return false;
     // En un elemento de varias plazas se avanza hasta la última libre
     if (n.cells.length > 1) { const nx = this.adj[p.c].find(c => this.at[c] === n && !this.occ[c]); if (nx !== undefined) return false; }
     const w = this.score(p, p.c).get(n) || 0; return w >= (p.goalId === n.it.id ? 4 : 16) ? go() : false;
   }
+  /** En casa, ya satisfecho y sin nada más que hacer, se queda descansando mientras nadie espere el sitio. */
+  private lingers(p: Person, n: Node) {
+    const h = this.hour; if (this.mode !== 'vivienda' || h < 17 || h >= 21.7 || !this.restful(n)) return false; if (this.people.some(q => q !== p && q.st === 'libre' && q.wait > 0 && this.adj[q.c].some(c => n.cells.includes(c) || c === p.c))) return false;
+    for (const [m, v] of this.score(p, p.c)) if (m !== n && !this.restful(m) && v > 22) return false; return true;
+  }
+  private restful(n: Node) { const k = n.el && mainNeed(n.el); return k === 'ocio' || k === 'calma' || k === 'cultura' || k === 'compania'; }
   private enter(p: Person, n: Node, k?: number) {
     p.st = 'dentro'; p.at = n; p.gain = {}; n.n++; p.last = n.it.id; p.lastT = this.t; p.mark = this.t; if (p.c >= 0 && this.occ[p.c] === p) this.occ[p.c] = null; const pf = n.plan!.prof!; let T = k ?? pf.pass;
     if (k === undefined) {
@@ -142,11 +150,12 @@ export class Sim {
     for (const p of [...this.people]) {
       const asleep = p.st === 'usa' && p.k > 0 && (p.at!.el!.eff.sueno || 0) >= 75 || p.st === 'dentro' && p.gain.sueno === 100;
       if (p.st !== 'fuera') { if (this.mode !== 'visitas') for (const k of KEYS) p.n[k] = Math.max(0, p.n[k] - NEEDS[k].loss / HOUR * dt * (asleep ? .3 : 1)); if (on && !asleep) { if (p.st === 'usa' || p.st === 'dentro') S.use += dt; else if (p.wait > 0) S.queue += dt; else S.walk += dt; } }
-      if (on) { S.k += dt; for (const k of KEYS) S.lv[k] += p.n[k] * dt; if (p.st === 'usa' && (p.gain.ocio || 0) + (p.gain.calma || 0) + (p.gain.cultura || 0) >= 20) S.free += dt; }
+      if (on) { S.k += dt; for (const k of KEYS) S.lv[k] += p.n[k] * dt; if (p.st === 'usa' && this.restful(p.at!)) S.free += dt; }
       if (p.st === 'usa' || p.st === 'dentro') {
         const q = Math.min(dt, p.k); for (const k in p.gain) { const key = k as Need; p.n[key] = Math.max(0, Math.min(100, p.n[key] + p.gain[key]! * q / p.T)); } p.k -= dt; p.use += q; if (p.at!.el) { p.at!.busy += q; this.heat[p.c] += dt * .3; }
         if (p.k > 0) continue; const n = p.at!;
         if (n.plan) { if (this.occ[n.outC]) { p.k = 0; continue; } const o = n.plan.prof!.offers; for (const k in p.gain) if (p.gain[k as Need]! >= 8) p.used.push({ k: k as Need, g: p.gain[k as Need]!, t: o[k as Need]?.t || 0 }); this.occ[n.outC] = p; n.n--; p.c = n.outC; p.st = 'libre'; p.fresh = false; p.wait = 0; p.at = null; }
+        else if (this.lingers(p, n)) { p.k = 10; p.T = 10; p.gain = {}; continue; }
         else { const e = n.el!; { const l = (Object.keys(p.gain) as Need[]).filter(k => p.gain[k]! >= 8); for (const k of l) p.used.push({ k, g: p.gain[k]!, t: (this.t - p.mark) / l.length }); } if (e.req && e.req === p.carry && !(e.give === e.req)) p.carry = ''; if (e.give) p.carry = e.give; p.st = 'libre'; p.at = null; p.fresh = false; p.wait = 0; if ((e.eff.sueno || 0) >= 75 && this.mode !== 'visitas') { p.log = [[this.t, 'Se levanta']]; p.carry = ''; } }
         continue;
       }
@@ -176,7 +185,11 @@ export class Sim {
     if (p.st === 'dentro') { const s = p.at!.slots, i = this.people.filter(q => q.at === p.at && q.st === 'dentro' && q.id < p.id).length; return s[i % s.length]; } return at(p.c);
   }
   doing(p: Person) { if (p.st === 'usa') return (p.at!.el!.eff.sueno || 0) >= 75 ? 'duerme' : p.at!.name.toLowerCase(); if (p.st === 'dentro') return p.at!.name.toLowerCase(); if (p.st === 'fuera') return 'fuera'; return p.wait > 1 ? 'espera' : ''; }
-  usage(n: Node) { const T = Math.max(1, this.t - (this.mode === 'visitas' ? this.S.from || this.start : this.start)); return { use: Math.min(100, Math.round(n.busy / T / Math.max(1, n.cap) * 100)), queue: n.uses ? Math.round(n.queue / n.uses * 10) / 10 : 0, perHour: Math.round(n.uses / T * 600) / 10 }; }
+  /** Parte hecha de lo que está haciendo, de 0 a 1. */
+  done(p: Person) { return p.st === 'usa' && p.T > 0 ? Math.max(0, Math.min(1, 1 - p.k / p.T)) : 0; }
+  /** ¿Duermen o están fuera todos? Entonces el reloj puede correr. */
+  get quiet() { return this.mode !== 'visitas' && !this.missing.length && this.people.length > 0 && this.people.every(p => p.st === 'fuera' || p.st === 'usa' && p.k > 3 && (p.at!.el!.eff.sueno || 0) >= 75 || p.st === 'dentro' && p.k > 3 && p.gain.sueno === 100); }
+  usage(n: Node) { const T = Math.max(1, this.t - (this.mode === 'visitas' ? this.S.from || this.start : this.start)); return { use: Math.min(100, Math.round(n.busy / T / Math.max(1, n.cap) * 100)), queue: n.uses ? Math.round(n.queue / n.uses * 10) / 10 : 0, mean: n.uses ? n.busy / n.uses : 0, perHour: Math.round(n.uses / T * 600) / 10 }; }
   profile(): Profile | null {
     const S = this.S, r = (v: number) => Math.round(v * 10) / 10; if (this.missing.length) return null; const sum = S.use + S.queue + S.walk || 1, split = [S.use, S.walk, S.queue].map(v => Math.round(v / sum * 100)) as Profile['split'];
     if (this.mode === 'visitas') {
