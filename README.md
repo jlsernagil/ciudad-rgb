@@ -1,11 +1,11 @@
 # Ciudad RGB
 
-Juego de optimización minimalista. Colocas elementos, los unes con líneas de un solo sentido y la gente los recorre en cola. Cuando un grupo funciona, se mide y se convierte en una sola pieza con la que construir algo mayor.
+Juego de optimización minimalista. Colocas elementos, los unes con líneas de uno o dos sentidos y la gente los recorre en cola. Cuando un grupo funciona, se mide y se convierte en una sola pieza con la que construir algo mayor.
 
 ## Las reglas
 
 - **Todo es una cola.** Cabe una persona por baldosa y nadie adelanta ni retrocede.
-- **Las líneas mandan.** Son de un solo sentido y no hay otro sitio por donde andar.
+- **Las líneas mandan.** Van en un sentido o, si son dobles, de ida y vuelta. No hay otro sitio por donde andar.
 - **Solo se decide en las intersecciones.** Cada persona toma la rama que lleva a lo que más falta le hace, descontando distancia y cola. Tras 12 minutos de espera, se rinde y sigue. Tocando la intersección se puede escribir un árbol de decisión propio: «si es de noche», «si le falta sueño», «si lleva un plato», «el resto».
 - **Cada elemento tiene una entrada y una salida.** Si la salida de uno queda frente a la entrada de otro, se conectan solos.
 - **Unir.** Varios elementos se cierran en un sistema con sus estadísticas. Un sistema puede formar parte de otro.
@@ -34,7 +34,7 @@ Juego de optimización minimalista. Colocas elementos, los unes con líneas de u
 
 - **Estancia:** elementos sueltos.
 - **Vivienda y servicio:** elementos y estancias. En una vivienda se vive tres días; en un servicio entra gente sin parar.
-- **Barrio:** viviendas y servicios unidos por calles de un solo sentido.
+- **Barrio:** viviendas y servicios unidos por calles de uno o dos sentidos.
 
 ## Puesta en marcha
 

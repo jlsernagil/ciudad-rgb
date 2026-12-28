@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TASKS } from '../src/data/campaign.ts';
 import { ELEMENTS, MERGED, TOKENS, tune } from '../src/data/elements.ts';
 import { BASE, draw } from '../src/data/base.ts';
-import { area, clean, cost, fits, grid, group, link, snap, upgrade, type Library, type Plan } from '../src/core/plan.ts';
+import { area, arrivals, clean, cost, fits, grid, group, joined, link, snap, spec, step, turn, two, upgrade, ways, type Library, type Plan } from '../src/core/plan.ts';
 import { DAY, Sim, measure, refresh, target } from '../src/core/sim.ts';
 import { SOLUTIONS } from './solutions.ts';
 
@@ -16,11 +16,24 @@ test('el catálogo tiene cientos de elementos coherentes', () => {
   const gives = new Set(l.map(e => e.give)); for (const e of l) if (e.req) assert.ok(gives.has(e.req), `nadie entrega ${e.req}`);
 });
 test('los sistemas de serie funcionan', () => { for (const p of Object.values(base)) { assert.equal(p.why, '', p.id); assert.ok(p.prof!.rounds >= target(p), p.id); assert.ok(p.prof!.cap > 0, p.id); } });
-test('nunca hay dos personas en la misma baldosa ni en dirección contraria', () => {
-  for (const id of ['cafeteria', 'comedor', 'casa', 'barrio']) { const p = base[id], s = new Sim(p, base); run(s, 1500, () => { const seen = new Set<number>(); for (const q of s.people) { if (q.st === 'fuera' || q.st === 'dentro') continue; const c = q.st === 'anda' ? q.to : q.c; assert.ok(!seen.has(c), `${id}: dos en ${c}`); seen.add(c); if (q.st === 'anda') assert.ok(s.adj[q.c].includes(q.to), 'solo hacia delante'); } }); }
+const alone = (s: Sim, id: string) => { const seen = new Set<number>(); for (const q of s.people) { if (q.st === 'fuera' || q.st === 'dentro') continue; const c = s.slot(q.st === 'anda' ? q.ts : q.s); assert.ok(!seen.has(c), `${id}: dos en ${c >> 2}`); seen.add(c); if (q.st === 'anda') assert.ok(s.adj[q.s].includes(q.ts), 'solo hacia delante'); } };
+test('nunca hay dos personas en la misma plaza ni en dirección contraria', () => { for (const id of ['cafeteria', 'comedor', 'casa', 'barrio']) { const s = new Sim(base[id], base); run(s, 1500, () => alone(s, id)); } });
+test('dibujar en sentido contrario hace la línea doble', () => {
+  const l = lib(), p = line([], ['0,3 9r'], l), g = grid(p, l); assert.ok(!two(p, 32, 0)); link(p, 33, 2, g); assert.ok(two(p, 32, 0) && two(p, 33, 2) && p.out[32] & 1);
 });
-test('una línea es de un solo sentido', () => {
-  const l = lib(), p = line([], ['0,3 9r'], l), g = grid(p, l); link(p, 33, 2, g); assert.equal(p.out[33] & 1 << 2, 1 << 2); assert.equal(p.out[32] & 1, 0, 'el tramo contrario desaparece');
+test('una intersección admite cualquier combinación de entradas y salidas', () => {
+  const l = lib(), p = line([], [], l), g = grid(p, l), C = 34, side = (d: number) => step(p, C, d);
+  for (let i = 1; i < 16; i++) for (let o = 1; o < 16; o++) { p.out.fill(0); for (let d = 0; d < 4; d++) { if (i & 1 << d) assert.ok(link(p, side(d), (d + 2) % 4, g)); if (o & 1 << d) assert.ok(link(p, C, d, g)); } const a = arrivals(p, C); assert.equal(a.length, [0, 1, 2, 3].filter(d => i & 1 << d).length); assert.equal(p.out[C], o); for (const d of a) { const w = ways(p, C, d); assert.ok(w.length, `${i}/${o}`); if (o & ~(1 << (d + 2) % 4)) assert.ok(!w.includes((d + 2) % 4), 'no se da la vuelta si puede seguir'); } }
+});
+test('por una línea doble se cruzan sin estorbarse y en el cruce nadie se queda atascado', () => {
+  const l = lib(), p = draw('p', 'p', 'servicio', 9, 9, [['fuente-de-agua', 4, 0], ['inodoro', 4, 8], ['cafetera', 8, 4, 1]], ['0,4 7r', '7,4 7l', '4,4 3u', '4,1 3d', '4,4 3d', '4,7 3u', '4,1 l', '3,1 u2r', '5,0 dl', '4,7 l', '3,7 d2r', '5,8 ul', '7,4 u', '7,3 r', '8,3 2d', '8,5 lu'], l, [0, 4]), s = new Sim(p, l); assert.deepEqual(s.missing, []); let meet = 0;
+  run(s, 1500, () => { alone(s, 'cruce'); const at = new Set(s.people.filter(q => q.st !== 'fuera').map(q => q.s)); for (const c of at) if (at.has((c >> 2) * 4 + (c % 4 + 2) % 4)) meet++; }); assert.ok(meet > 50, `se cruzan: ${meet}`); const a = s.rounds; run(s, 600, () => {}); assert.ok(s.rounds > a + 5, `sigue fluyendo: ${a} -> ${s.rounds}`); for (const n of s.nodes) assert.ok(n.uses > 20, `${n.name}: ${n.uses}`);
+});
+test('se entra y se sale por la misma puerta, esté en el lado que esté', () => {
+  const l = lib(), a = draw('p', 'p', 'vivienda', 9, 7, [['inodoro', 2, 1], ['cama-individual', 5, 0]], ['0,3 r2u7r4d7l2u', '1,3 l'], l, [0, 3]); measure(a, l); assert.ok(joined(a) && a.prof, a.why); const b = structuredClone(a); b.out[27] = 0; b.out[28] &= ~4; b.in = b.exit = 49; b.inD = 3; b.outD = 1; const g = grid(b, l); b.out[49] |= 0; b.out[40] |= 0; b.in = b.exit = 58; link(b, 58, 3, g); link(b, 49, 1, g); measure(b, l); assert.ok(b.prof, `por abajo: ${b.why}`); assert.ok(!fits(a, { id: 9, t: 'mesa', x: 0, y: 3, r: 0 }, l));
+});
+test('un edificio de una sola puerta se conecta con línea doble al ponerlo junto a la calle', () => {
+  const l = lib(), p = line([], ['0,3 9r'], l, 12, 'barrio'), it = { id: 7, sys: 'estudio', x: 4, y: 4, r: 1 }; const s = spec(it, l), [x, y] = turn(it, s, s.in!); it.x += 6 - x; it.y += 4 - y; assert.ok(fits(p, it, l)); p.items.push(it); snap(p, it, l); assert.ok(two(p, 3 * 12 + 6, 1), 'ida y vuelta');
 });
 test('los muebles no se pisan y los elementos no se solapan', () => {
   const l = lib(), p = line([['mesa', 4, 2]], ['0,3 9r'], l); assert.ok(!fits(p, { id: 9, t: 'mesa', x: 0, y: 3, r: 0 }, l), 'no en la entrada'); assert.ok(!fits(p, { id: 9, t: 'silla', x: 4, y: 2, r: 0 }, l)); assert.ok(fits(p, { id: 9, t: 'silla', x: 4, y: 3, r: 0 }, l)); p.items.push({ id: 10, t: 'cama-individual', x: 6, y: 3, r: 0 }); clean(p, l); assert.equal(p.out[35], 0, 'la línea se corta ante un mueble');

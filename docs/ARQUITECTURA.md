@@ -22,6 +22,12 @@ Cada elemento tiene plazas de uso, por las que pasa la línea, y partes que no s
 
 Algunos elementos entregan algo (`give`) que otros necesitan (`req`): la nevera da ingredientes, la cocina los cambia por un plato y la silla lo necesita. El valor de una nevera, para alguien con hambre, es lo que podrá comer después (`chain`, en `sim.ts`).
 
+## Sentidos, cruces y puertas
+
+El motor trabaja con estados: baldosa y sentido con el que se llega (`baldosa * 4 + sentido`). `ways` da las salidas desde un estado; nadie da la vuelta si puede seguir. Una baldosa por la que pasa un tramo de ida y vuelta tiene una plaza por sentido (`Sim.slot`); las demás, una sola. En los cruces de doble sentido se pasa de uno en uno, porque las trayectorias se cortan.
+
+La entrada y la salida del plano (`in`/`inD`, `exit`/`outD`) pueden estar en cualquier punto del borde. Si coinciden (`joined`), es una puerta única, y la pieza se conecta con una línea doble.
+
 ## Cuánto dura cada cosa
 
 `stay` distingue tres casos: tiempo fijo (inodoro, ducha, comer, un turno de trabajo), hasta quedar satisfecho (`meta`: el sofá, la lectura o el gimnasio, según lo que falte) y hasta que suena el despertador (`Plan.wake`). En casa, quien ya está satisfecho sigue descansando si no hay nada más que hacer ni nadie espera el sitio.

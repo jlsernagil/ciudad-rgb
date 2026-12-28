@@ -54,8 +54,8 @@ export function grid(p: Plan, lib: Library, skip = 0): (Cell | null)[] {
 }
 export function fits(p: Plan, it: Item, lib: Library) {
   const s = spec(it, lib), [w, h] = size(it, s), g = grid(p, lib, it.id); if (it.x < 0 || it.y < 0 || it.x + w > p.W || it.y + h > p.H) return false;
-  const me = grid({ ...p, items: [it] }, lib);
-  for (let y = it.y; y < it.y + h; y++) for (let x = it.x; x < it.x + w; x++) { const c = y * p.W + x; if (g[c]) return false; if (me[c]!.kind === 'solid' && (c === p.in || c === p.exit) && p.type !== 'barrio') return false; } return true;
+  const me = grid({ ...p, items: [it] }, lib), D = (n: number) => (n + it.r) % 4;
+  for (let y = it.y; y < it.y + h; y++) for (let x = it.x; x < it.x + w; x++) { const c = y * p.W + x; if (g[c]) return false; if (p.type !== 'barrio' && (c === p.in || c === p.exit) && (me[c]!.kind === 'solid' || joined(p) || c === p.in && D(s.inD) !== (p.inD || 0) || c === p.exit && D(s.outD) !== (p.outD || 0))) return false; } return true;
 }
 export const into = (p: Plan, c: number) => [0, 1, 2, 3].some(d => { const o = step(p, c, (d + 2) % 4); return o >= 0 && !!(p.out[o] & 1 << d); });
 export function step(p: Pick<Plan, 'W' | 'H'>, c: number, d: number) { const x = c % p.W + DIR[d][0], y = Math.floor(c / p.W) + DIR[d][1]; return x < 0 || y < 0 || x >= p.W || y >= p.H ? -1 : y * p.W + x; }
@@ -63,11 +63,31 @@ export function step(p: Pick<Plan, 'W' | 'H'>, c: number, d: number) { const x =
 export function can(p: Plan, a: number, d: number, g: (Cell | null)[]) {
   const b = step(p, a, d); if (b < 0) return false; const A = g[a], B = g[b]; if (A && (A.kind !== 'out' && A.kind !== 'both' || (A.s.outD + A.it.r) % 4 !== d)) return false; return !(B && (B.kind !== 'in' && B.kind !== 'both' || (B.s.inD + B.it.r) % 4 !== d));
 }
-/** Une dos baldosas vecinas en un sentido. Si iba al revés, le da la vuelta. */
-export function link(p: Plan, a: number, d: number, g: (Cell | null)[]) { if (!can(p, a, d, g)) return false; p.out[a] |= 1 << d; p.out[step(p, a, d)] &= ~(1 << (d + 2) % 4); return true; }
+/** Une dos baldosas vecinas en un sentido. Si ya iba al revés, queda de doble sentido. */
+export function link(p: Plan, a: number, d: number, g: (Cell | null)[]) { if (!can(p, a, d, g)) return false; p.out[a] |= 1 << d; return true; }
+/** ¿Se entra y se sale por el mismo sitio? */
+export const joined = (p: Plan) => p.in === p.exit && ((p.inD || 0) + 2) % 4 === (p.outD || 0);
+const single = (s: Spec) => !!s.in && !!s.out && s.in.join() === s.out.join() && (s.inD + 2) % 4 === s.outD;
+/** ¿Es de ida y vuelta el tramo que va de `c` hacia `d`? */
+export const two = (p: Plan, c: number, d: number) => { const b = step(p, c, d); return b >= 0 && !!(p.out[c] & 1 << d) && !!(p.out[b] & 1 << (d + 2) % 4); };
+/** ¿Pasa por la baldosa algún tramo de doble sentido? Entonces hay un carril por sentido. */
+export const lanes = (p: Plan, c: number) => [0, 1, 2, 3].some(d => two(p, c, d)) || p.type !== 'barrio' && c === p.in && joined(p);
+/** Separación de cada carril respecto al centro. */
+export const LANE = .16, LEAVE = 4;
+/** Sentidos en los que se puede llegar a una baldosa. */
+export const arrivals = (p: Plan, c: number) => [0, 1, 2, 3].filter(d => { const o = step(p, c, (d + 2) % 4); return o >= 0 && !!(p.out[o] & 1 << d) || p.type !== 'barrio' && c === p.in && d === (p.inD || 0); });
+/** Por dónde puede seguir quien llega a `c` en sentido `d`. `LEAVE` es salir del plano. Solo se da la vuelta si no hay otra. */
+export function ways(p: Plan, c: number, d: number): number[] {
+  const back = (d + 2) % 4, all = [0, 1, 2, 3].filter(q => p.out[c] & 1 << q), out = p.type !== 'barrio' && c === p.exit, l = all.filter(q => q !== back); if (out && (p.outD || 0) !== back) l.push(LEAVE); if (l.length) return l; return out && (p.outD || 0) === back ? [LEAVE] : all;
+}
+/** ¿Hay que elegir en esta baldosa, al menos viniendo de algún lado? */
+export const fork = (p: Plan, c: number) => arrivals(p, c).some(d => ways(p, c, d).length > 1);
+/** Salidas de una intersección, como sentidos 0 a 3; la puerta cuenta con el suyo. */
+export const branches = (p: Plan, c: number) => [0, 1, 2, 3].filter(d => p.out[c] & 1 << d || p.type !== 'barrio' && c === p.exit && d === (p.outD || 0));
 /** Conecta una pieza recién colocada con lo que tenga justo delante y detrás. */
 export function snap(p: Plan, it: Item, lib: Library) {
   const g = grid(p, lib), s = spec(it, lib); if (!s.in || !s.out) return; const cell = (t: [number, number]) => { const [x, y] = turn(it, s, t); return y * p.W + x; }, a = cell(s.in), z = cell(s.out), di = (s.inD + it.r) % 4, dz = (s.outD + it.r) % 4, prev = step(p, a, (di + 2) % 4), next = step(p, z, dz);
+  if (single(s)) { if (prev >= 0 && (p.out[prev] || into(p, prev) || g[prev])) { link(p, prev, di, g); link(p, z, dz, g); } return; }
   if (prev >= 0 && (g[prev] || prev === p.in && p.type !== 'barrio' || into(p, prev)) && (g[prev] ? !p.out[prev] : !p.out[prev] || p.out[prev] === 1 << di)) link(p, prev, di, g); if (next >= 0 && !p.out[z] && (g[next] || next === p.exit && p.type !== 'barrio' || p.out[next])) link(p, z, dz, g);
 }
 /** Gira las piezas de una baldosa para que miren en el sentido de su línea. */
@@ -78,7 +98,7 @@ export function erase(p: Plan, c: number) { p.out[c] = 0; for (let d = 0; d < 4;
 /** Tras quitar o mover piezas, elimina las líneas que han quedado sobre partes que no se pisan. */
 export function clean(p: Plan, lib: Library) {
   const g = grid(p, lib); for (let c = 0; c < g.length; c++) for (let d = 0; d < 4; d++) if (p.out[c] & 1 << d && !can(p, c, d, g)) p.out[c] &= ~(1 << d);
-  if (p.rules) for (const k of Object.keys(p.rules)) { const r = p.rules[+k]; for (const d of Object.keys(r)) if (!(p.out[+k] & 1 << +d)) delete r[+d]; if (!Object.keys(r).length || !(p.out[+k] & p.out[+k] - 1)) delete p.rules[+k]; }
+  if (p.rules) for (const k of Object.keys(p.rules)) { const r = p.rules[+k]; for (const d of Object.keys(r)) if (!branches(p, +k).includes(+d)) delete r[+d]; if (!Object.keys(r).length || !fork(p, +k)) delete p.rules[+k]; }
 }
 export const near = (p: Plan, it: Item, lib: Library, ok: (o: Item) => boolean, dist: number) => { const s = spec(it, lib), [w, h] = size(it, s); return p.items.filter(o => { if (o === it || !ok(o)) return false; const [a, b] = size(o, spec(o, lib)), dx = Math.max(o.x - it.x - w + 1, it.x - o.x - a + 1, 0), dy = Math.max(o.y - it.y - h + 1, it.y - o.y - b + 1, 0); return dx + dy <= dist; }); };
 /** ¿Tiene la mesa que necesita? */
@@ -87,7 +107,7 @@ export function cost(p: Plan, lib: Library): number { return p.items.reduce((a, 
 export const priceOf = (i: Item, lib: Library): number => i.sys ? cost(lib[i.sys], lib) : ELEMENTS[i.t!].cost * (ELEMENTS[i.t!].stretch ? i.n || 1 : 1);
 /** Baldosas ocupadas por elementos o líneas. */
 export function area(p: Plan, lib: Library) { const g = grid(p, lib); let n = 0; for (let c = 0; c < g.length; c++) if (g[c] || p.out[c] || into(p, c)) n++; return n; }
-export function empty(id: string, name: string, type: PlanType, W: number, H: number): Plan { const y = Math.floor(H / 2); return { id, name, type, W, H, items: [], out: new Array<number>(W * H).fill(0), in: y * W, exit: y * W + W - 1, prof: null, why: '', stale: true, seq: 1 }; }
+export function empty(id: string, name: string, type: PlanType, W: number, H: number): Plan { const y = Math.floor(H / 2); return { id, name, type, W, H, items: [], out: new Array<number>(W * H).fill(0), in: y * W, exit: y * W, inD: 0, outD: 2, prof: null, why: '', stale: true, seq: 1 }; }
 
 /**
  * Une lo que hay en un rectángulo en un sistema nuevo. Tiene que entrar una sola línea y salir una sola línea.
@@ -97,9 +117,9 @@ export function group(p: Plan, lib: Library, [x0, y0, x1, y1]: [number, number, 
   const inside = (c: number) => { const x = c % p.W, y = Math.floor(c / p.W); return x >= x0 && x <= x1 && y >= y0 && y <= y1; }, W = x1 - x0 + 1, H = y1 - y0 + 1, map = (c: number) => (Math.floor(c / p.W) - y0) * W + c % p.W - x0;
   const mine: Item[] = []; for (const it of p.items) { const [w, h] = size(it, spec(it, lib)), a = it.x >= x0 && it.y >= y0 && it.x + w - 1 <= x1 && it.y + h - 1 <= y1, b = it.x <= x1 && it.y <= y1 && it.x + w - 1 >= x0 && it.y + h - 1 >= y0; if (a) mine.push(it); else if (b) return `El recuadro corta ${spec(it, lib).name.toLowerCase()}`; }
   if (mine.length < 2) return 'Incluye al menos dos elementos'; if (inside(p.in) || inside(p.exit)) return 'Deja fuera la entrada y la salida del plano';
-  let inD = 0, outD = 0; const ins = new Set<number>(), outs = new Set<number>(); for (let c = 0; c < p.out.length; c++) for (let d = 0; d < 4; d++) if (p.out[c] & 1 << d) { const b = step(p, c, d); if (inside(c) && !inside(b)) { outs.add(c); outD = d; } if (!inside(c) && inside(b)) { ins.add(b); inD = d; } }
+  let inD = 0, outD = 0; const ins = new Set<number>(), outs = new Set<number>(); for (let c = 0; c < p.out.length; c++) for (let d = 0; d < 4; d++) if (p.out[c] & 1 << d) { const b = step(p, c, d); if (inside(c) && !inside(b)) { outs.add(c * 4 + d); outD = d; } if (!inside(c) && inside(b)) { ins.add(b * 4 + d); inD = d; } }
   if (ins.size !== 1) return ins.size ? 'Entra más de una línea' : 'No entra ninguna línea'; if (outs.size !== 1) return outs.size ? 'Sale más de una línea' : 'No sale ninguna línea';
-  const a = [...ins][0], z = [...outs][0], sys: Plan = { ...empty(id, name, 'estancia', W, H), in: map(a), exit: map(z), inD, outD, items: mine.map(i => ({ ...i, x: i.x - x0, y: i.y - y0 })), seq: p.seq };
+  const a = [...ins][0] >> 2, z = [...outs][0] >> 2, sys: Plan = { ...empty(id, name, 'estancia', W, H), in: map(a), exit: map(z), inD, outD, items: mine.map(i => ({ ...i, x: i.x - x0, y: i.y - y0 })), seq: p.seq };
   for (let c = 0; c < p.out.length; c++) if (inside(c)) for (let d = 0; d < 4; d++) if (p.out[c] & 1 << d && inside(step(p, c, d))) sys.out[map(c)] |= 1 << d;
   const next: Plan = { ...p, items: p.items.filter(i => !mine.includes(i)), out: [...p.out], seq: p.seq + 1 };
   for (let c = 0; c < next.out.length; c++) if (inside(c)) { let m = 0; if (c === z) for (let d = 0; d < 4; d++) if (p.out[c] & 1 << d && !inside(step(p, c, d))) m |= 1 << d; next.out[c] = m; }
