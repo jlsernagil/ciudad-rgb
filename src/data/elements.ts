@@ -33,10 +33,8 @@ Inodoro japonés|1x1|toilet|6|35|ba100 hi10 ca5
 Urinario|1x1|urinal|2|8|ba80
 Bidé|1x1|toilet|3|10|hi18
 Lavabo|1x1*|sink|3|10|hi18 im8
-Lavabo rápido|1x1|sink|1.5|14|hi12
-Plato de ducha|1x1|shower|8|20|hi70
+Ducha|1x1|shower|8|20|hi70
 Ducha grande|2x2|shower|8|45|hi75 ca5
-Ducha rápida|1x1|shower|4|28|hi50
 Bañera|2x1|bath|22|35|hi80 ca25
 Bañera de hidromasaje|2x2|bath|30|90|hi85 ca55 oc10
 Secador|1x1|post|4|6|im25
@@ -154,7 +152,6 @@ Mostrador de citas|1x1*|desk|3|12||>turno
 Silla de espera|1x1*|chair|2|4|ca-2
 Triaje|1x1|desk|5|18|cr10|>turno
 Consulta general|1x1|desk|14|35|cr45 ca5 ah-8|<turno >receta
-Consulta de urgencias|1x1|desk|9|50|cr50 ah-10|<turno >receta
 Pediatra|1x1|desk|15|38|cr50 ca8 ah-8|<turno >receta
 Dentista|1x1|dentist|25|55|cr35 im15 ah-15|<turno
 Óptica|1x1|desk|18|32|cr20 im18 ah-12
@@ -181,7 +178,6 @@ Oxígeno|1x1|post|15|18|cr20
 Donación de sangre|1x1|chair|15|15|cm20 ca12`,
 'Restaurante': `
 Barra de pedidos|1x1*|counter|3|16|ah-8|>plato
-Caja rápida|1x1|counter|1.5|30|ah-8|>plato
 Kiosco digital|1x1|machine|2.5|26|ah-7|>plato
 Bufé|3x1|counter|5|45|ah-10|>plato
 Mesa de restaurante|1x1*|table|0|16||# ~cm4
@@ -385,7 +381,20 @@ for (const [cat, rows] of Object.entries(DATA)) for (const line of rows.trim().s
 /** Cuánto se queda alguien: tiempo fijo, hasta cubrir la necesidad o hasta que suene el despertador. */
 export type Stay = 'fijo' | 'meta' | 'despertador';
 export const mainNeed = (e: Element) => (Object.entries(e.eff) as [Need, number][]).sort((a, b) => b[1] - a[1])[0]?.[0];
-export function stay(e: Element): Stay { const k = mainNeed(e); return (e.eff.sueno || 0) >= 75 ? 'despertador' : e.t >= 15 && k && !['comida', 'ahorro', 'cura', 'sueno'].includes(k) && !(e.req === 'entrada') ? 'meta' : 'fijo'; }
+export function stay(x: Element): Stay { const e = ELEMENTS[x.id], k = mainNeed(e); return (e.eff.sueno || 0) >= 75 ? 'despertador' : e.t >= 15 && k && !['comida', 'ahorro', 'cura', 'sueno'].includes(k) && !(e.req === 'entrada') ? 'meta' : 'fijo'; }
+/** Elementos retirados porque eran otro con distinta duración: a cuál pasan y con cuántos minutos. */
+export const MERGED: Record<string, [string, number?]> = { 'plato-de-ducha': ['ducha'], 'ducha-rapida': ['ducha', 4], 'lavabo-rapido': ['lavabo', 2], 'consulta-de-urgencias': ['consulta-general', 10], 'caja-rapida': ['barra-de-pedidos'] };
+/** ¿Tiene sentido elegir cuánto dura? No en máquinas sin efecto propio, funciones con entrada ni camas. */
+export const tunable = (e: Element) => !e.solid && e.t >= 2 && e.req !== 'entrada' && (e.eff.sueno || 0) < 75 && Object.values(e.eff).some(v => v! > 0);
+const STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480];
+/** Duraciones entre las que se puede elegir: de la cuarta parte al triple de la normal. */
+export const times = (e: Element) => [...new Set([...STEPS.filter(m => m >= e.t / 4 && m <= e.t * 3), e.t])].sort((a, b) => a - b);
+const tuned = new Map<string, Element>(), K = 1.5;
+/** El mismo elemento con otra duración. Los primeros minutos rinden más que los últimos; el sueldo y los costes van por minuto. */
+export function tune(e: Element, m?: number): Element {
+  if (!m || m === e.t || !tunable(e)) return e; const key = `${e.id}:${m}`; let q = tuned.get(key); if (q) return q; const r = m / e.t, curve = (1 - Math.exp(-K * r)) / (1 - Math.exp(-K));
+  q = { ...e, t: m, eff: Object.fromEntries(Object.entries(e.eff).map(([k, v]) => [k, v < 0 || k === 'ahorro' ? Math.min(100, Math.round(v * r)) : Math.min(100, Math.round(v * curve))])) }; tuned.set(key, q); return q;
+}
 /** Minutos en palabras: 5 min, 1 h 30 min, 8 h. */
 export const span = (m: number) => m < 1 ? `${Math.round(m * 60)} s` : m < 60 ? `${Math.round(m)} min` : `${Math.floor(Math.round(m) / 60)} h${Math.round(m) % 60 ? ` ${Math.round(m) % 60} min` : ''}`;
 export const CATEGORIES = Object.keys(DATA);

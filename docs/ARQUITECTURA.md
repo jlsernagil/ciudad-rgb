@@ -26,6 +26,12 @@ Algunos elementos entregan algo (`give`) que otros necesitan (`req`): la nevera 
 
 `stay` distingue tres casos: tiempo fijo (inodoro, ducha, comer, un turno de trabajo), hasta quedar satisfecho (`meta`: el sofá, la lectura o el gimnasio, según lo que falte) y hasta que suena el despertador (`Plan.wake`). En casa, quien ya está satisfecho sigue descansando si no hay nada más que hacer ni nadie espera el sitio.
 
+La duración se puede cambiar en cada elemento colocado (`Item.m`). `tune` recalcula el efecto: los primeros minutos rinden más que los últimos, y el dinero va por minuto. Por eso el catálogo no repite un elemento solo para tener una versión rápida; los retirados se convierten con `MERGED`.
+
+## Pasar de largo
+
+Quien no necesita un elemento de su línea lo rodea por el borde (`Person.skip`). En una intersección, las rutas evitan atravesar elementos que no se van a usar, y quien no necesita nada toma la rama más despejada. Una regla «le falta…» es una orden: se usa lo que cubra esa necesidad.
+
 ## Decisión
 
 `decide` se llama solo al salir de una baldosa. Con una salida no hay nada que decidir. Con varias, puntúa cada pieza alcanzable: puntos útiles según la necesidad y la hora, menos distancia y cola.

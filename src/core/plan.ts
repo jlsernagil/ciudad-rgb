@@ -1,10 +1,12 @@
 // Plano: una rejilla con elementos y líneas de un solo sentido.
 // Un sistema es un plano ya medido que se coloca dentro de otro como si fuera un elemento.
-import { ELEMENTS, isTable, type Element } from '../data/elements.ts';
+import { ELEMENTS, MERGED, isTable, tune, type Element } from '../data/elements.ts';
 import type { Levels, Need } from '../data/needs.ts';
 
 export type PlanType = 'estancia' | 'vivienda' | 'servicio' | 'barrio';
-export interface Item { id: number; t?: string; sys?: string; x: number; y: number; r: number; n?: number }
+export interface Item { id: number; t?: string; sys?: string; x: number; y: number; r: number; n?: number;
+  /** Minutos de uso elegidos; si falta, los normales del elemento. */
+  m?: number }
 /** Lo que un sistema ofrece desde fuera, una vez medido. */
 export interface Profile {
   /** Minutos de atravesarlo sin usar nada, aforo y personas por hora. */
@@ -36,7 +38,7 @@ export function spec(it: Item, lib: Library): Spec {
     const p = lib[it.sys], k = inner(p), w = Math.ceil(p.W / k), h = Math.ceil(p.H / k), at = (c: number): [number, number] => [Math.floor(c % p.W / k), Math.floor(Math.floor(c / p.W) / k)];
     return { w, h, name: p.name, plan: p, use: [], in: at(p.in), out: at(p.exit), inD: p.inD || 0, outD: p.outD || 0, solid: false };
   }
-  const el = ELEMENTS[it.t!], w = el.w * (el.stretch ? it.n || 1 : 1); return { w, h: el.h, name: el.name, el, inD: 0, outD: 0, ...(el.solid ? {} : { in: [0, el.h - 1] as [number, number], out: [w - 1, el.h - 1] as [number, number] }), use: el.solid ? [] : Array.from({ length: w }, (_, i) => [i, el.h - 1]), solid: el.solid };
+  const el = tune(ELEMENTS[it.t!], it.m), w = el.w * (el.stretch ? it.n || 1 : 1); return { w, h: el.h, name: el.name, el, inD: 0, outD: 0, ...(el.solid ? {} : { in: [0, el.h - 1] as [number, number], out: [w - 1, el.h - 1] as [number, number] }), use: el.solid ? [] : Array.from({ length: w }, (_, i) => [i, el.h - 1]), solid: el.solid };
 }
 export const turn = (it: Item, s: Spec, [x, y]: [number, number]): [number, number] => { const p = it.r === 0 ? [x, y] : it.r === 1 ? [s.h - 1 - y, x] : it.r === 2 ? [s.w - 1 - x, s.h - 1 - y] : [y, s.w - 1 - x]; return [it.x + p[0], it.y + p[1]]; };
 export const size = (it: Item, s: Spec): [number, number] => it.r % 2 ? [s.h, s.w] : [s.w, s.h];
@@ -70,6 +72,8 @@ export function snap(p: Plan, it: Item, lib: Library) {
 }
 /** Gira las piezas de una baldosa para que miren en el sentido de su línea. */
 export function orient(p: Plan, lib: Library) { for (const it of p.items) { const s = spec(it, lib); if (!s.el || s.solid || s.h > 1) continue; const c = it.y * p.W + it.x, m = p.out[s.w > 1 ? c + 1 : c] | p.out[c]; if (s.w > 1) { if (it.r % 2 === 0) it.r = m & 4 ? 2 : 0; } else for (let d = 0; d < 4; d++) if (m & 1 << d) { it.r = d; break; } } }
+/** Cambia los elementos retirados del catálogo por su equivalente. */
+export function upgrade(p: Plan) { let n = 0; for (const it of p.items) { const q = it.t && MERGED[it.t]; if (!q) continue; it.t = q[0]; if (q[1]) it.m = q[1]; n++; } if (n) p.stale = true; return n; }
 export function erase(p: Plan, c: number) { p.out[c] = 0; for (let d = 0; d < 4; d++) { const o = step(p, c, (d + 2) % 4); if (o >= 0) p.out[o] &= ~(1 << d); } }
 /** Tras quitar o mover piezas, elimina las líneas que han quedado sobre partes que no se pisan. */
 export function clean(p: Plan, lib: Library) {

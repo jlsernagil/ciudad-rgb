@@ -2,7 +2,7 @@
 // Solo se decide en las intersecciones, y se decide por necesidad.
 import { ELEMENTS, TOKENS, mainNeed, span, stay, type Element } from '../data/elements.ts';
 import { KEYS, NEEDS, rgb, type Levels, type Need } from '../data/needs.ts';
-import { grid, near, placed, step, turn, type Cell, type Item, type Library, type Plan, type Profile } from './plan.ts';
+import { DIR, grid, near, placed, step, turn, type Cell, type Item, type Library, type Plan, type Profile } from './plan.ts';
 
 export type Shape = 'circulo' | 'cuadrado' | 'triangulo' | 'estrella';
 export interface Person {
@@ -13,6 +13,10 @@ export interface Person {
   at: Node | null; gain: Partial<Levels>; last: number; lastT: number; goal: string; goalId: number; wait: number; fresh: boolean;
   back: number; day: number; log: [number, string][]; wake: number; home: number; t0: number; use: number; queue: number; walk: number; offT: number;
   used: { k: Need; g: number; t: number }[]; mark: number;
+  /** Necesidad que le mueve ahora, y regla del jugador que está siguiendo. */
+  why: Need | ''; order: string;
+  /** Pasa de largo por el elemento de su baldosa, o por el de la siguiente. */
+  skip: boolean; skipTo: boolean;
 }
 /** Un elemento o un sistema dentro del plano, con su vida y sus estadísticas. */
 export interface Node { it: Item; name: string; el?: Element; plan?: Plan; cells: number[]; inC: number; outC: number; cap: number; n: number; busy: number; uses: number; queue: number; bonus: number; aura: Partial<Levels>; ok: boolean; req?: string; give?: string; slots: [number, number][] }
@@ -23,7 +27,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 export class Sim {
   t: number; people: Person[] = []; nodes: Node[] = []; occ: (Person | null)[]; at: (Node | null)[]; adj: number[][]; radj: number[][]; missing: string[] = []; mode: 'visitas' | 'vivienda' | 'barrio';
   outCells = 0; beds = 0; seq = 1; heat: Float32Array; rounds = 0; msg = '';
-  private dist = new Map<number, Float32Array>(); private g: (Cell | null)[]; private asks: string[] = []; private offered: Need[] = [];
+  private dist = new Map<number, Float32Array>(); private ways = new Map<number, Float32Array>(); private g: (Cell | null)[]; private asks: string[] = []; private offered: Need[] = [];
   private S = { n: 0, t: 0, use: 0, queue: 0, walk: 0, from: 0, load: 0, gave: 0, unmet: 0, asked: 0, served: new Map<Need, { g: number; t: number; n: number }>(), lv: Object.fromEntries(KEYS.map(k => [k, 0])) as Levels, k: 0, out: 0, late: 0, free: 0, pass: 0, passN: 0, cap: 0 };
   readonly tile: number; readonly per: number; private warm: number; private inT = 0; start: number; plan: Plan; lib: Library;
   constructor(plan: Plan, lib: Library, residents = 0) {
@@ -63,14 +67,16 @@ export class Sim {
   get offers() { return this.offered; }
   get hour() { return this.t % DAY / HOUR; }
   get day() { return Math.floor(this.t / DAY); }
+  /** ¿Está de paso por un elemento que no usa? */
+  passing(p: Person) { return p.st === 'anda' ? p.q > .5 ? p.skipTo : p.skip : p.st === 'libre' && p.skip; }
   private person(i: number): Person {
     const n = Object.fromEntries(KEYS.map(k => [k, rnd(45, 70)])) as Levels, sh: Shape = i % 5 === 3 ? 'cuadrado' : i % 7 === 5 ? 'triangulo' : 'circulo';
-    return { id: this.seq++, name: NAMES[i % NAMES.length], sh, n, carry: '', st: 'fuera', c: -1, to: -1, q: 0, k: 0, T: 0, at: null, gain: {}, last: 0, lastT: -1e9, goal: '', goalId: 0, wait: 0, fresh: true, back: 0, day: -1, log: [], wake: (this.plan.wake ?? 6.5) + rnd(-.1, .2), home: 0, t0: this.t, use: 0, queue: 0, walk: 0, offT: 0, used: [], mark: 0 };
+    return { id: this.seq++, name: NAMES[i % NAMES.length], sh, n, carry: '', st: 'fuera', c: -1, to: -1, q: 0, k: 0, T: 0, at: null, gain: {}, last: 0, lastT: -1e9, goal: '', goalId: 0, wait: 0, fresh: true, back: 0, day: -1, log: [], wake: (this.plan.wake ?? 6.5) + rnd(-.1, .2), home: 0, t0: this.t, use: 0, queue: 0, walk: 0, offT: 0, used: [], mark: 0, why: '', order: '', skip: false, skipTo: false };
   }
   // ---------- Valor de cada cosa para cada persona ----------
   private weight(k: Need, p: Person) {
     if (this.mode === 'visitas') return 1; const h = this.hour, night = h >= 21.8 || h < 5.5;
-    if (k === 'sueno') return night ? 5 : p.n.sueno < 12 ? 2 : 0; if (night) return k === 'bano' || k === 'higiene' ? .8 : .12;
+    if (k === 'sueno') return night ? 5 : p.n.sueno < (h >= 20.5 ? 20 : 6) ? 2 : 0; if (night) return k === 'bano' || k === 'higiene' ? .8 : .12;
     if (k === 'comida') return h < 9.5 || h >= 13 && h < 15.5 || h >= 19 && h < 22 ? 1.8 : .5; if (k === 'bano') return p.n.bano < 35 ? 2.2 : 1; if (k === 'ahorro' && this.mode === 'barrio') return h >= 7 && h < 15 ? 3.2 : h < 18 && h > 7 ? 1.2 : .1; if (k === 'imagen') return h < 9 ? 1.6 : .1; if (k === 'ocio' || k === 'compania' || k === 'cultura') return h >= 16 ? 1.3 : this.mode === 'barrio' ? .25 : .5; return 1;
   }
   /** Puntos útiles que daría usar un elemento o sistema ahora mismo, sin contar lo que lleva en la mano. */
@@ -78,6 +84,13 @@ export class Sim {
     let v = 0; if (n.el) { for (const k of KEYS) { const e = (n.el.eff[k] || 0) + (n.aura[k] && (n.el.eff[k] || n.el.t >= 15) ? n.aura[k]! : 0); if (!e) continue; const room = 100 - p.n[k]; v += e > 0 ? (room < (k === 'comida' ? 32 : 14) ? 0 : Math.min(e, room) * this.weight(k, p) * (.4 + room / 100)) : e * .35 * (p.n[k] < 20 ? 1.5 : .6); } if ((n.el.eff.sueno || 0) >= 75 && this.mode !== 'visitas' && !this.weight('sueno', p)) return 0; return v - n.el.t * (this.mode === 'visitas' ? 0 : .04); }
     if (n.plan!.type === 'vivienda' && n.it.id !== p.home) return 0; const o = n.plan!.prof!.offers; let all = 0; for (const k of KEYS) if (o[k]) { const room = 100 - p.n[k]; if (room >= 14) all += Math.min(o[k]!.g, room) * this.weight(k, p) * (.4 + room / 100); } if (n.plan!.type === 'vivienda') { const h = this.hour; return h >= 20 || h < 5.5 ? all + 150 : all * .35; } return all;
   }
+  /** Como `field`, pero atravesar un elemento que no se va a usar cuesta: se prefiere el camino despejado. */
+  private way(n: Node | null) {
+    const id = n ? n.it.id : EXIT; let d = this.ways.get(id); if (d) return d; d = new Float32Array(this.occ.length).fill(Infinity); const q = n ? [...n.cells] : [this.plan.exit]; for (const c of q) d[c] = 0;
+    for (let i = 0; i < q.length; i++) for (const o of this.radj[q[i]]) { const m = this.at[o], thru = m?.plan && m.inC === o ? 6 : m?.el ? 5 : 1; if (d[q[i]] + thru < d[o] - 1e-6) { d[o] = d[q[i]] + thru; q.push(o); } } this.ways.set(id, d); return d;
+  }
+  /** Elementos que habría que atravesar por una rama hasta la siguiente decisión. */
+  private crossed(c: number) { let n = 0; const seen = new Set<number>(); while (c >= 0 && !seen.has(c)) { seen.add(c); if (this.at[c]) n++; if (this.adj[c].length !== 1) break; c = this.adj[c][0]; } return n; }
   private field(n: Node | null) {
     const id = n ? n.it.id : EXIT; let d = this.dist.get(id); if (d) return d; d = new Float32Array(this.occ.length).fill(Infinity); const q = n ? [...n.cells] : [this.plan.exit]; for (const c of q) d[c] = 0;
     for (let i = 0; i < q.length; i++) for (const o of this.radj[q[i]]) { const thru = this.at[o]?.plan && this.at[o]!.inC === o ? 6 : 1; if (d[q[i]] + thru < d[o] - 1e-6) { d[o] = d[q[i]] + thru; q.push(o); } } this.dist.set(id, d); return d;
@@ -92,29 +105,44 @@ export class Sim {
   private fieldAt(n: Node, c: number) { return this.field(n)[c]; }
   /** En una intersección: elige lo que más falta le hace, descontando distancia y cola, y toma esa rama. */
   private decide(p: Person): number {
-    const o = this.adj[p.c]; if (o.length < 2) return o[0] ?? -1; const R = this.plan.rules?.[p.c]; if (R && !this.at[p.c]) { const to = this.rule(p, R); if (to >= 0) return to; } let best = o[0], bs = -Infinity, goal: Node | null = null;
+    const o = this.adj[p.c]; if (o.length < 2) return o[0] ?? -1; const R = this.plan.rules?.[p.c]; if (R && !this.at[p.c]) { p.order = ''; const to = this.rule(p, R); if (to >= 0) { p.goal = ''; p.goalId = 0; p.why = ''; return to; } } p.order = ''; let best = o[0], bs = -Infinity, goal: Node | null = null;
     const near = (d: Float32Array) => o.reduce((a, c) => d[c] < d[a] ? c : a, o[0]);
     if (this.leaving(p) && this.hour >= READY) { const d = this.field(null); if (d[near(d)] < 1e9) { p.goal = 'la salida'; p.goalId = EXIT; return near(d); } }
-    for (const [n, v] of this.score(p, p.c)) { const d = this.field(n), c = near(d); if (!(d[c] < 1e9)) continue; const s = v - d[c] * .5 - (n.plan ? Math.max(0, n.n - n.cap + 1) * 4 : n.cells.filter(q => this.occ[q] && this.occ[q] !== p).length / n.cells.length * 14) - (this.occ[c] ? 3 : 0); if (s > bs) { bs = s; best = c; goal = n; } }
+    for (const [n, v] of this.score(p, p.c)) { const d = this.field(n), c = near(this.way(n)); if (!(d[c] < 1e9)) continue; const s = v - d[c] * .5 - (n.plan ? Math.max(0, n.n - n.cap + 1) * 4 : n.cells.filter(q => this.occ[q] && this.occ[q] !== p).length / n.cells.length * 14) - (this.occ[c] ? 3 : 0); if (s > bs) { bs = s; best = c; goal = n; } }
     if (this.mode === 'visitas' && bs < 8 || this.leaving(p) && bs < 12) { const d = this.field(null); if (d[near(d)] < 1e9) { p.goal = 'la salida'; p.goalId = EXIT; return near(d); } }
-    if (!goal) { p.goal = ''; p.goalId = 0; const d = this.field(null), inner = this.mode === 'vivienda' ? o.filter(c => !(this.adj[c].length === 0) && c !== this.plan.exit && (d[c] === Infinity || d[c] > 1)) : o; return (inner.length ? inner : o)[Math.floor(Math.random() * (inner.length || o.length))]; }
-    p.goal = goal.name.toLowerCase(); p.goalId = goal.it.id; if (p.wait > 12 && this.occ[best]) { const alt = o.find(c => !this.occ[c]); if (alt !== undefined) return alt; } return best;
+    if (!goal) { p.goal = ''; p.goalId = 0; const d = this.field(null), inner = this.mode === 'vivienda' ? o.filter(c => !(this.adj[c].length === 0) && c !== this.plan.exit && (d[c] === Infinity || d[c] > 1)) : o; p.why = '';
+      // Sin nada que necesitar, toma la rama más despejada en vez de meterse entre elementos
+      const l = inner.length ? inner : o, x = l.map(c => this.crossed(c)), m = Math.min(...x), free = l.filter((_, i) => x[i] === m); return free[Math.floor(Math.random() * free.length)]; }
+    p.goal = goal.name.toLowerCase(); p.goalId = goal.it.id; p.why = this.motive(p, goal); if (p.wait > 12 && this.occ[best]) { const alt = o.find(c => !this.occ[c]); if (alt !== undefined) return alt; } return best;
+  }
+  /** La necesidad por la que va a un sitio. Lo que se lleva en la mano hereda el motivo de lo que vendrá después. */
+  private motive(p: Person, n: Node, depth = 0): Need | '' {
+    let b: Need | '' = '', bv = 0; const o = n.plan?.prof?.offers; for (const k of KEYS) { const e = n.el ? n.el.eff[k] || 0 : o?.[k]?.g || 0, v = e > 0 ? Math.min(e, 100 - p.n[k]) * this.weight(k, p) : 0; if (v > bv) { bv = v; b = k; } }
+    if (!b && n.give && depth < 4) for (const m of this.nodes) if (m.ok && m.req === n.give) return this.motive(p, m, depth + 1); return b;
   }
   /** Árbol de decisión definido por el jugador: la primera condición que se cumple manda; si ninguna, la rama «el resto». */
   private rule(p: Person, R: Record<number, string>) {
     let rest = -1; for (let d = 0; d < 4; d++) { const c = step(this.plan, p.c, d), k = R[d]; if (!k || c < 0 || !this.adj[p.c].includes(c)) continue; const [t, v] = k.split(':'), h = this.hour;
-      if (t === 'resto') rest = c; else if (t === 'falta' ? p.n[v as Need] < 50 : t === 'lleva' ? p.carry === v : t === 'libre' ? !this.occ[c] : t === 'hora' ? v === 'manana' ? h >= 5 && h < 12 : v === 'tarde' ? h >= 12 && h < 21 : h >= 21 || h < 5 : t === 'salir' && this.leaving(p)) return c; }
-    return rest;
+      if (t === 'resto') rest = c; else if (t === 'falta' ? p.n[v as Need] < 50 : t === 'lleva' ? p.carry === v : t === 'libre' ? !this.occ[c] : t === 'hora' ? v === 'manana' ? h >= 5 && h < 12 : v === 'tarde' ? h >= 12 && h < 21 : h >= 21 || h < 5 : t === 'salir' && this.leaving(p)) { p.order = k; return c; } }
+    if (rest >= 0) p.order = 'resto'; return rest;
   }
   // ---------- Movimiento ----------
+  /** ¿Se parará en este elemento al llegar a él? */
+  private wants(p: Person, n: Node, c: number) {
+    if (!n.ok || !n.el) return false; const e = n.el; if (e.req && e.req !== p.carry) return false; if (e.must) return true;
+    if (p.goalId === EXIT && this.hour >= READY && this.mode === 'vivienda') return false; if (this.leaving(p) && this.hour >= READY && (e.t > 5 || e.give)) return false;
+    // Una regla «le falta…» es una orden: se usa lo que cubra esa necesidad, aunque por su cuenta esperase
+    const [t, k] = p.order.split(':') as [string, Need]; if (t === 'falta' && (e.eff[k] || 0) >= 8 && 100 - p.n[k] >= 30 && (n.it.id !== p.last || this.t - p.lastT > 40)) return true;
+    return (this.score(p, c).get(n) || 0) >= (p.goalId === n.it.id ? 4 : 16);
+  }
   private use(p: Person, n: Node) {
-    if (!n.ok || !n.el) return false; const e = n.el; if (e.req && e.req !== p.carry) return false; const go = () => { p.st = 'usa'; p.at = n; p.gain = {}; const how = stay(e); let T = e.t * rnd(.9, 1.1), part = 1; if (how === 'despertador' && this.mode !== 'visitas') { const h = this.hour; T = Math.max(60, (p.wake - h + (h > 12 ? 24 : 0)) * HOUR); }
+    if (!this.wants(p, n, p.c)) return false; const e = n.el!, go = () => { p.skip = false; p.st = 'usa'; p.at = n; p.gain = {}; const how = stay(e); let T = e.t * rnd(.9, 1.1), part = 1; if (how === 'despertador' && this.mode !== 'visitas') { const h = this.hour; if (h >= 20.5 || h < p.wake - 1) T = (p.wake - h + (h > 12 ? 24 : 0)) * HOUR; else { T = 90; part = .3; } }
       // Lo que se hace hasta quedar satisfecho dura según lo que falte
       else if (how === 'meta') { const k = mainNeed(e)!; part = Math.max(.35, Math.min(1, (100 - p.n[k]) / (e.eff[k]! + (n.aura[k] || 0)))); T *= part; } p.T = p.k = Math.max(.2, T); for (const k of KEYS) { const v = (e.eff[k] || 0) + (n.aura[k] && (e.eff[k] || e.t >= 15) ? n.aura[k]! : 0); if (v) p.gain[k] = v * part; } p.last = n.it.id; p.lastT = this.t; p.mark = this.t; this.note(p, `${n.name}, ${span(p.T)}`); n.uses++; return true; };
-    if (e.must) return go(); if (p.goalId === EXIT && this.hour >= READY && this.mode === 'vivienda') return false; if (this.leaving(p) && this.hour >= READY && (e.t > 5 || e.give)) return false;
+    if (e.must) return go();
     // En un elemento de varias plazas se avanza hasta la última libre
     if (n.cells.length > 1) { const nx = this.adj[p.c].find(c => this.at[c] === n && !this.occ[c]); if (nx !== undefined) return false; }
-    const w = this.score(p, p.c).get(n) || 0; return w >= (p.goalId === n.it.id ? 4 : 16) ? go() : false;
+    return go();
   }
   /** En casa, ya satisfecho y sin nada más que hacer, se queda descansando mientras nadie espere el sitio. */
   private lingers(p: Person, n: Node) {
@@ -139,9 +167,9 @@ export class Sim {
   }
   private get counting() { return this.t > this.start + DAY; }
   private arrive(p: Person) {
-    p.st = 'libre'; p.c = p.to; p.wait = 0; p.fresh = true; const n = this.at[p.c]; if (n?.plan && p.c === n.inC) this.enter(p, n);
+    p.st = 'libre'; p.c = p.to; p.skip = p.skipTo; p.wait = 0; p.fresh = true; const n = this.at[p.c]; if (n?.plan && p.c === n.inC) this.enter(p, n);
   }
-  private go(p: Person, to: number) { this.occ[to] = p; p.to = to; p.q = 0; p.st = 'anda'; }
+  private go(p: Person, to: number) { const n = this.at[to]; p.skipTo = !!n?.el && !(p.st === 'libre' && this.at[p.c] === n && !p.skip) && !this.wants(p, n, to); this.occ[to] = p; p.to = to; p.q = 0; p.st = 'anda'; }
   private open(p: Person, to: number) { const n = this.at[to]; return !this.occ[to] && !(n?.plan && to === n.inC && n.n >= n.cap); }
   step(dt: number) {
     if (this.missing.length) return; this.t += dt; const S = this.S, on = this.mode !== 'visitas' && this.counting; if (this.mode !== 'visitas') this.rounds = Math.max(0, Math.floor((this.t - this.start) / DAY) - 1);
@@ -156,7 +184,7 @@ export class Sim {
         if (p.k > 0) continue; const n = p.at!;
         if (n.plan) { if (this.occ[n.outC]) { p.k = 0; continue; } const o = n.plan.prof!.offers; for (const k in p.gain) if (p.gain[k as Need]! >= 8) p.used.push({ k: k as Need, g: p.gain[k as Need]!, t: o[k as Need]?.t || 0 }); this.occ[n.outC] = p; n.n--; p.c = n.outC; p.st = 'libre'; p.fresh = false; p.wait = 0; p.at = null; }
         else if (this.lingers(p, n)) { p.k = 10; p.T = 10; p.gain = {}; continue; }
-        else { const e = n.el!; { const l = (Object.keys(p.gain) as Need[]).filter(k => p.gain[k]! >= 8); for (const k of l) p.used.push({ k, g: p.gain[k]!, t: (this.t - p.mark) / l.length }); } if (e.req && e.req === p.carry && !(e.give === e.req)) p.carry = ''; if (e.give) p.carry = e.give; p.st = 'libre'; p.at = null; p.fresh = false; p.wait = 0; if ((e.eff.sueno || 0) >= 75 && this.mode !== 'visitas') { p.log = [[this.t, 'Se levanta']]; p.carry = ''; } }
+        else { const e = n.el!; { const l = (Object.keys(p.gain) as Need[]).filter(k => p.gain[k]! >= 8); for (const k of l) p.used.push({ k, g: p.gain[k]!, t: (this.t - p.mark) / l.length }); } if (e.req && e.req === p.carry && !(e.give === e.req)) p.carry = ''; if (e.give) p.carry = e.give; if (p.goalId === n.it.id) { p.goalId = 0; p.goal = ''; p.why = ''; } p.st = 'libre'; p.at = null; p.fresh = false; p.wait = 0; if ((e.eff.sueno || 0) >= 75 && this.mode !== 'visitas' && this.hour < 12) { p.log = [[this.t, 'Se levanta']]; p.carry = ''; } }
         continue;
       }
       if (p.st === 'anda') { p.q += dt / this.tile; p.walk += dt; this.heat[p.to] += dt; if (p.q > .55 && this.occ[p.c] === p) this.occ[p.c] = null; if (p.q >= 1) { if (this.occ[p.c] === p) this.occ[p.c] = null; this.arrive(p); } continue; }
@@ -176,13 +204,13 @@ export class Sim {
     if (this.mode !== 'vivienda') return;
     for (const p of this.people) if (p.st === 'fuera' && this.t >= p.back && !this.occ[c]) {
       const away = (this.t - p.t0) / HOUR; if (away > 3) { p.n.comida = Math.max(30, p.n.comida - away * 3); p.n.sed = 45; p.n.bano = 35; for (const k of ['sueno', 'higiene', 'ocio', 'imagen', 'calma'] as Need[]) p.n[k] = Math.max(0, p.n[k] - away * NEEDS[k].loss); p.n.ahorro = Math.min(100, p.n.ahorro + 45); for (const k of ['compania', 'cultura', 'formacion', 'forma', 'cura'] as Need[]) p.n[k] = Math.max(55, p.n[k]); this.note(p, 'Vuelve a casa'); } else if (!p.log.length) this.note(p, 'Llega a casa');
-      p.st = 'libre'; p.c = c; p.fresh = true; p.wait = 0; p.goalId = 0; this.occ[c] = p;
+      p.st = 'libre'; p.c = c; p.fresh = true; p.skip = false; p.order = ''; p.wait = 0; p.goalId = 0; this.occ[c] = p;
     }
   }
   /** Posición para dibujar. */
   pos(p: Person): [number, number] {
-    const W = this.plan.W, at = (c: number): [number, number] => [c % W + .5, Math.floor(c / W) + .5]; if (p.st === 'anda') { const a = at(p.c), b = at(p.to), q = Math.min(1, p.q); return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; }
-    if (p.st === 'dentro') { const s = p.at!.slots, i = this.people.filter(q => q.at === p.at && q.st === 'dentro' && q.id < p.id).length; return s[i % s.length]; } return at(p.c);
+    const W = this.plan.W, at = (c: number, skip: boolean): [number, number] => { const n = this.at[c], [u, v] = skip && n?.el ? DIR[(n.it.r + 1) % 4] : [0, 0]; return [c % W + .5 + u * .36, Math.floor(c / W) + .5 + v * .36]; }; if (p.st === 'anda') { const a = at(p.c, p.skip), b = at(p.to, p.skipTo), q = Math.min(1, p.q); return [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]; }
+    if (p.st === 'dentro') { const s = p.at!.slots, i = this.people.filter(q => q.at === p.at && q.st === 'dentro' && q.id < p.id).length; return s[i % s.length]; } return at(p.c, p.skip);
   }
   doing(p: Person) { if (p.st === 'usa') return (p.at!.el!.eff.sueno || 0) >= 75 ? 'duerme' : p.at!.name.toLowerCase(); if (p.st === 'dentro') return p.at!.name.toLowerCase(); if (p.st === 'fuera') return 'fuera'; return p.wait > 1 ? 'espera' : ''; }
   /** Parte hecha de lo que está haciendo, de 0 a 1. */
