@@ -17,6 +17,12 @@ export interface Element extends Shape {
   /** Valor producido por uso; se reparte entre salario e impuesto. */
   pay?: number;
   need?: Partial<Needs>;
+  /** Tamaños posibles [ancho, alto]. El primero es el normal. */
+  sizes?: [number, number][];
+  /** Una sola plaza, mida lo que mida. */
+  single?: boolean;
+  /** Se puede usar por cualquier lado, no solo por el frente. */
+  open?: boolean;
 }
 /** Tipo de sala: qué elementos admite. */
 export interface RoomType { id: string; name: string; desc: string; tint: string; allows: string[]; w: number; h: number }
@@ -44,7 +50,9 @@ export interface Kind extends Shape {
 }
 export interface Transport extends Shape { mode: 'bus' | 'metro' | 'taxi'; seats: number; price: number }
 
-export interface Item { id: number; t: string; bp?: string; x: number; y: number; r: number }
+export interface Item { id: number; t: string; bp?: string; x: number; y: number; r: number;
+  /** Tamaño elegido, como posición en `sizes`. */
+  n?: number }
 /** Comportamiento medido de un diseño: lo único que el nivel superior necesita saber. */
 export interface Profile {
   t: number; cap: number; perMin: number; eff: RGB; pay: number; price: number;
@@ -52,6 +60,8 @@ export interface Profile {
   split: RGB; abandon: number; rounds: number;
   /** Solo viviendas: nivel medio de cada necesidad y nacimientos. */
   needs?: Needs; births?: number; ill?: number;
+  /** Solo viviendas: porcentaje de salidas con retraso y horas libres por persona y día. */
+  late?: number; free?: number;
 }
 export interface Blueprint {
   id: string; kind: string; name: string; W: number; H: number;

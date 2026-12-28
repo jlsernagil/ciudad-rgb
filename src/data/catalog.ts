@@ -7,23 +7,39 @@ const LR = (w: number, s: number): Port[] => [[0, s, -1, 0, 'in'], [w - 1, s, 1,
 const RED = '#fbdcd8', GREEN = '#d8f0da', BLUE = '#dae4fb', YEL = '#fbf0c8', GREY = '#e9ebed', VIO = '#e6e0f3', AQUA = '#d5eef2';
 
 /** Elemento de w × h baldosas. Se usa desde el frente (abajo): ahí llega la línea de paso. */
-const el = (id: string, name: string, desc: string, role: string, t: number, eff: Element['eff'], tint: string, cost: number, furn: string, o: Partial<Element> = {}): Element => {
-  const w = o.w || 1, h = o.h || 1, seats = o.seats || Array.from({ length: w }, (_, i) => [i + .5, h / 2] as [number, number]);
-  return { id, name, desc, role, t, eff, tint, cost, furn, w, h, seats, ports: Array.from({ length: w }, (_, i) => [[i, h - 1, 0, 1, 'in'], [i, h - 1, 0, 1, 'out']] as Port[]).flat(), pay: o.pay || 0, need: o.need };
+const shape = (w: number, h: number, single = false, open = false): Pick<Element, 'w' | 'h' | 'seats' | 'ports'> => {
+  const side = (c: number, r: number, dx: number, dy: number): Port[] => [[c, r, dx, dy, 'in'], [c, r, dx, dy, 'out']], ports: Port[] = [];
+  for (let i = 0; i < w; i++) { ports.push(...side(i, h - 1, 0, 1)); if (open) ports.push(...side(i, 0, 0, -1)); } if (open) for (let i = 0; i < h; i++) ports.push(...side(0, i, -1, 0), ...side(w - 1, i, 1, 0));
+  return { w, h, ports, seats: single ? [[w / 2, h / 2]] : Array.from({ length: w }, (_, i) => [i + .5, h / 2]) };
 };
+const el = (id: string, name: string, desc: string, role: string, t: number, eff: Element['eff'], tint: string, cost: number, furn: string, o: Partial<Element> = {}): Element => {
+  const [w, h] = o.sizes?.[0] || [o.w || 1, o.h || 1];
+  return { id, name, desc, role, t, eff, tint, cost, furn, ...shape(w, h, o.single, o.open), pay: o.pay || 0, need: o.need, sizes: o.sizes, single: o.single, open: o.open };
+};
+const row = (a: number, b: number): [number, number][] => Array.from({ length: b - a + 1 }, (_, i) => [a + i, 1]);
+const cache = new Map<string, Element>();
+/** El elemento con el tamaño elegido. El coste crece con las baldosas. */
+export function elementOf(it: { t: string; n?: number }): Element {
+  const d = ELEMENTS[it.t]; if (!d?.sizes || !it.n) return d; const k = it.t + it.n; let e = cache.get(k); if (e) return e; const [w, h] = d.sizes[Math.min(it.n, d.sizes.length - 1)];
+  e = { ...d, ...shape(w, h, d.single, d.open), cost: Math.round(d.cost * w * h / (d.w * d.h)) }; cache.set(k, e); return e;
+}
 export const ELEMENTS: Record<string, Element> = Object.fromEntries([
   // Vivienda
   el('cama', 'Cama', 'Para dormir una persona.', 'cama', 9, [30, 12, 0], YEL, 25, 'bed', { h: 2, need: { sueno: 100 } }),
   el('camadoble', 'Cama doble', 'Duermen dos. Si queda otra cama libre, la familia puede crecer.', 'cama', 9, [30, 14, 0], YEL, 45, 'double', { w: 2, h: 2, need: { sueno: 100 } }),
-  el('inodoro', 'Inodoro', 'Cubre las ganas de ir al baño.', 'inodoro', 1.5, [0, 1, 0], AQUA, 15, 'toilet', { need: { bano: 100 } }),
-  el('ducha', 'Ducha', 'Higiene completa.', 'ducha', 2.5, [2, 3, 0], AQUA, 25, 'shower', { need: { higiene: 100 } }),
-  el('lavabo', 'Lavabo', 'Un poco de higiene, muy rápido.', 'ducha', 1, [1, 0, 0], AQUA, 10, 'sink', { need: { higiene: 35 } }),
-  el('despensa', 'Despensa', 'Guarda ingredientes para 6 comidas. Se llena cada mañana.', 'despensa', .8, [0, 0, 0], RED, 20, 'shelf'),
-  el('fogon', 'Cocina', 'Convierte ingredientes en comida.', 'fogon', 3, [0, 0, 0], RED, 30, 'stove'),
-  el('mesa', 'Mesa', 'Un sitio para comer.', 'mesa', 4, [0, 3, 0], RED, 15, 'table', { need: { comida: 75 } }),
-  el('sofa', 'Sofá', 'Descanso para dos. Con televisión en la sala, el doble de ocio.', 'sofa', 7, [0, 6, 0], GREEN, 30, 'sofa', { w: 2, need: { ocio: 40 } }),
-  el('tv', 'Televisión', 'No se usa sola: mejora los sofás de su sala.', 'adorno', 0, [0, 0, 0], GREEN, 25, 'tv'),
-  el('libros', 'Librería', 'Un rato de lectura.', 'sofa', 5, [0, 4, 0], GREEN, 15, 'shelf', { need: { ocio: 30 } }),
+  el('armario', 'Armario', 'Vestirse antes de salir. Se alarga hasta 5: una persona por baldosa.', 'armario', 1, [0, 1, 0], YEL, 10, 'wardrobe', { sizes: row(1, 5), need: { higiene: 10 } }),
+  el('inodoro', 'Inodoro', 'Cubre las ganas de ir al baño.', 'inodoro', 1.2, [0, 1, 0], AQUA, 15, 'toilet', { need: { bano: 100 } }),
+  el('lavabo', 'Lavabo', 'Para lavarse los dientes. Hasta 3 en fila.', 'lavabo', .8, [1, 0, 0], AQUA, 10, 'sink', { sizes: row(1, 3), need: { higiene: 15 } }),
+  el('ducha', 'Ducha', 'De 1 baldosa, para una persona, o de 4, para dos.', 'ducha', 2.5, [2, 3, 0], AQUA, 20, 'shower', { sizes: [[1, 1], [2, 2]], need: { higiene: 75 } }),
+  el('banera', 'Bañera', 'Más lenta que la ducha, pero también relaja.', 'ducha', 4.5, [3, 6, 0], AQUA, 35, 'bath', { sizes: [[2, 1]], single: true, need: { higiene: 85, ocio: 15 } }),
+  el('nevera', 'Nevera', 'Guarda comida fresca: 4 raciones al día.', 'despensa', .6, [0, 0, 0], RED, 20, 'fridge'),
+  el('despensa', 'Despensa', 'Guarda 3 raciones al día por baldosa.', 'despensa', .8, [0, 0, 0], RED, 12, 'shelf', { sizes: row(1, 4) }),
+  el('fogon', 'Cocina', 'Prepara la cena.', 'fogon', 3.5, [0, 0, 0], RED, 30, 'stove'),
+  el('mesa', 'Mesa', 'Ocupa 1 baldosa y admite una silla por lado.', 'adorno', 0, [0, 0, 0], RED, 12, 'slab', { sizes: row(1, 4) }),
+  el('silla', 'Silla', 'Para comer, pegada a una mesa.', 'mesa', 3, [0, 3, 0], RED, 5, 'chair', { open: true }),
+  el('sofa', 'Sofá', 'De 1 a 4 plazas. Con televisión en la sala descansa el doble.', 'sofa', 7, [0, 6, 0], GREEN, 32, 'sofa', { sizes: [[2, 1], [3, 1], [4, 1], [1, 1]] }),
+  el('tv', 'Televisión', 'No se usa sola: mejora los sofás de su sala.', 'adorno', 0, [0, 0, 0], GREEN, 25, 'tv', { sizes: row(1, 2) }),
+  el('libros', 'Librería', 'Leer un rato, si no hay sofá.', 'sofa', 5, [0, 4, 0], GREEN, 15, 'shelf', { sizes: row(1, 4) }),
   // Servicios
   el('recepcion', 'Mostrador', 'Registra a quien entra.', 'recepcion', 1.5, [0, 0, 0], GREY, 10, 'desk'),
   el('espera', 'Silla de espera', 'Saca las colas del pasillo.', 'espera', 0, [0, 0, 0], GREY, 4, 'chair'),
@@ -53,11 +69,11 @@ export const ELEMENTS: Record<string, Element> = Object.fromEntries([
 const rt = (id: string, name: string, desc: string, tint: string, allows: string[], w = 3, h = 3): RoomType => ({ id, name, desc, tint, allows, w, h });
 /** Una sala por cada elemento de servicio, y las de vivienda, que combinan varios. */
 export const ROOMS: Record<string, RoomType> = Object.fromEntries([
-  rt('pasillo', 'Pasillo', 'Solo suelo. Une las demás salas.', '#f4f5f6', [], 4, 1),
-  rt('dormitorio', 'Dormitorio', 'Para camas y lectura.', YEL, ['cama', 'camadoble', 'libros'], 2, 3),
-  rt('bano', 'Baño', 'Inodoro, ducha y lavabo.', AQUA, ['inodoro', 'ducha', 'lavabo'], 2, 2),
-  rt('cocina', 'Cocina', 'Despensa para guardar, cocina para preparar y mesa si cabe.', RED, ['despensa', 'fogon', 'mesa'], 3, 2),
-  rt('salon', 'Salón', 'Para comer y ver la televisión.', GREEN, ['mesa', 'sofa', 'tv', 'libros'], 3, 3),
+  rt('pasillo', 'Pasillo', 'Une las demás salas. Admite un armario.', '#f4f5f6', ['armario'], 4, 1),
+  rt('dormitorio', 'Dormitorio', 'Para camas y lectura.', YEL, ['cama', 'camadoble', 'armario', 'libros'], 2, 3),
+  rt('bano', 'Baño', 'Inodoro, lavabo y ducha o bañera.', AQUA, ['inodoro', 'lavabo', 'ducha', 'banera'], 3, 2),
+  rt('cocina', 'Cocina', 'Para guardar y preparar comida, y comer si cabe la mesa.', RED, ['nevera', 'despensa', 'fogon', 'mesa', 'silla'], 3, 2),
+  rt('salon', 'Salón', 'Para comer y ver la televisión.', GREEN, ['mesa', 'silla', 'sofa', 'tv', 'libros'], 4, 3),
   ...([['recepcion', 'Recepción'], ['espera', 'Sala de espera'], ['aseo', 'Aseos'], ['triaje', 'Triaje'], ['consulta', 'Consultas'], ['camas', 'Hospitalización'], ['barra', 'Barra'], ['mesas', 'Comedor'], ['fichar', 'Control'], ['puestos', 'Taller'], ['mesasof', 'Despachos'], ['bancales', 'Bancales'], ['turbina', 'Turbinas'], ['almacen', 'Almacén'], ['pupitres', 'Aula'], ['jardin', 'Jardín'], ['taquilla', 'Taquillas'], ['butacas', 'Sala de cine'], ['cabinas', 'Atracción'], ['pista', 'Pista'], ['mostrador', 'Mostradores'], ['arcos', 'Controles'], ['anden', 'Andenes']] as [string, string][]).map(([id, n]) => rt(id, n, ELEMENTS[id].desc, ELEMENTS[id].tint, id === 'espera' ? ['espera'] : [id, 'espera'], 3, ELEMENTS[id].h + 1))
 ].map(r => [r.id, r]));
 /** Coste de cada baldosa de sala. */
@@ -114,7 +130,8 @@ export const TRANSPORT: Record<string, Transport> = {
 
 export interface Road { name: string; v: number; car: number; cost: number }
 /** Tipos de camino por nivel. v: a pie; car: vehículos (0 = no pasan). */
-export const ROADS: Record<'inside' | 'city', Road[]> = {
+export const ROADS: Record<'inside' | 'home' | 'city', Road[]> = {
+  home: [{ name: '', v: 0, car: 0, cost: 0 }, { name: 'Suelo', v: 5, car: 0, cost: 0 }],
   inside: [{ name: '', v: 0, car: 0, cost: 0 }, { name: 'Pasillo', v: 3.2, car: 0, cost: 1 }, { name: 'Cinta rápida', v: 5.5, car: 0, cost: 5 }],
   city: [{ name: '', v: 0, car: 0, cost: 0 }, { name: 'Sendero', v: 2, car: 0, cost: 1 }, { name: 'Calle', v: 2.2, car: 6, cost: 4 }]
 };

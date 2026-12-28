@@ -1,7 +1,7 @@
 // Diseños: el interior de un edificio o complejo, y cómo se convierte en un módulo cerrado.
 import type { Blueprint, Item, Kind, Library, Port, Profile, RGB, Step } from './types.ts';
-import { ELEMENTS, K, KINDS, ROADS, TILE } from '../data/catalog.ts';
-import { tiles, walls } from './plan.ts';
+import { ELEMENTS, K, KINDS, ROADS, TILE, elementOf } from '../data/catalog.ts';
+import { roomMap, tiles, walls } from './plan.ts';
 import { ports, size, world } from './geom.ts';
 import { Net, newAgent, type Agent, type Field, type Hooks, type Move } from './traffic.ts';
 
@@ -22,8 +22,8 @@ export function slotsOf(bp: Blueprint, lib: Library): [number, number][] {
   }
   return out;
 }
-export function unitOf(it: Pick<Item, 't' | 'bp'>, lib: Library): Unit {
-  const r = ELEMENTS[it.t];
+export function unitOf(it: Pick<Item, 't' | 'bp' | 'n'>, lib: Library): Unit {
+  const r = elementOf(it);
   if (r) return { ...r, slots: r.seats, cap: r.seats.length, pay: r.pay || 0, price: Math.max(0, -r.eff[2]), ready: true };
   const k = KINDS[it.t], bp = lib[it.bp!], p = bp?.prof;
   return { w: k.w, h: k.h, ports: k.ports, tint: k.tint, name: k.name, role: k.role, slots: bp ? slotsOf(bp, lib) : [], cap: p?.cap || 0, t: p?.t || 0, eff: p?.eff || [0, 0, 0], pay: p?.pay || 0, price: p?.price || 0, ready: !!p };
@@ -31,7 +31,7 @@ export function unitOf(it: Pick<Item, 't' | 'bp'>, lib: Library): Unit {
 export function designCost(bp: Blueprint, lib: Library): number {
   let c = KINDS[bp.kind].cost; for (const v of bp.path) c += v ? ROADS.inside[v].cost : 0;
   if (KINDS[bp.kind].level === 'edificio') { c = KINDS[bp.kind].cost; for (const a of bp.rooms) c += tiles(a).length * TILE; }
-  for (const it of bp.items) c += ELEMENTS[it.t] ? ELEMENTS[it.t].cost : designCost(lib[it.bp!], lib);
+  for (const it of bp.items) c += elementOf(it) ? elementOf(it).cost : designCost(lib[it.bp!], lib);
   return c;
 }
 export function doors(k: Kind, W: number, t: 'in' | 'out') {
@@ -79,8 +79,10 @@ export class Interior implements Hooks {
     this.net = new Net(bp.W, bp.H, Uint8Array.from(bp.path), ROADS.inside, this);
     if (this.kind.level === 'edificio') this.net.walls = walls(bp);
     this.dIn = doors(this.kind, bp.W, 'in').filter(d => this.net.open(d.cell, 0)); this.dOut = doors(this.kind, bp.W, 'out').filter(d => this.net.open(d.cell, 0));
+    const rm = this.kind.level === 'edificio' ? roomMap(bp) : null;
     for (const it of bp.items) {
-      const u = unitOf(it, lib), ps = ports(it, u).map(p => ({ t: p.t, cell: this.net.cell(p.x, p.y), p: p.e })).filter(p => this.net.open(p.cell, 0));
+      // El acceso tiene que dar a suelo de la misma sala, no al otro lado de una pared
+      const u = unitOf(it, lib), ps = ports(it, u).filter(p => !rm || rm[p.y * bp.W + p.x] === rm[it.y * bp.W + it.x]).map(p => ({ t: p.t, cell: this.net.cell(p.x, p.y), p: p.e })).filter(p => this.net.open(p.cell, 0));
       this.rt.set(it.id, { it, u, load: 0, seats: Array(u.cap).fill(null), token: null, used: 0, in: ps.filter(p => p.t === 'in'), out: ps.filter(p => p.t === 'out') });
     }
     this.check(); this.wip = Math.min(this.target(), wip || Infinity); this.perRound = Math.max(4, Math.round(this.wip / 2)); this.warm = this.wip;
@@ -100,7 +102,7 @@ export class Interior implements Hooks {
     if (isBed(this.kind)) return all.filter(r => rests(r.it.t)).reduce((a, r) => a + r.u.cap, 0);
     let rate = Infinity, tot = 4;
     for (const s of this.kind.steps) { const rs = all.filter(r => r.u.role === s.role); if (!rs.length) continue; const m = (s.n || 1) * (s.p ?? 1), T = rs.reduce((a, r) => a + r.u.t, 0) / rs.length; tot += T * m; rate = Math.min(rate, rs.reduce((a, r) => a + r.u.cap / r.u.t, 0) / m); }
-    return Math.max(1, Math.min(slotsOf(this.bp, this.lib).length, Math.ceil(rate * tot)));
+    return Math.max(1, Math.min(Math.floor(slotsOf(this.bp, this.lib).length * (this.kind.steps.some(s => (s.n || 1) > 1) ? this.kind.level === 'complejo' ? .68 : .85 : 1)),  Math.ceil(rate * tot)));
   }
   protected field(id: number) {
     const c = this.fields.get(id); if (c && this.t - c.t < 2) return c.f;

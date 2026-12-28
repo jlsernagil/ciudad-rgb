@@ -1,7 +1,7 @@
 // El plano de un edificio: salas hechas de baldosas, puertas y elementos.
 // De aquí salen las líneas por las que se puede andar y las paredes.
 import type { Blueprint, Item, Kind, Room } from './types.ts';
-import { ELEMENTS, K, KINDS, ROOMS } from '../data/catalog.ts';
+import { ELEMENTS, K, KINDS, ROOMS, elementOf } from '../data/catalog.ts';
 import { DIR, ports, size } from './geom.ts';
 
 /** Baldosas de una sala. s: 0 rectángulo, 1 forma de L, 2 forma de T. */
@@ -26,7 +26,7 @@ export function walls(bp: Blueprint) {
 /** Suelo libre: baldosas de sala sin elementos. Se recalcula tras cada cambio. */
 export function derive(bp: Blueprint) {
   const m = roomMap(bp); bp.path = Array.from(m, v => v ? 1 : 0);
-  for (const it of bp.items) { const [w, h] = size(it, ELEMENTS[it.t]); for (let y = it.y; y < it.y + h; y++) for (let x = it.x; x < it.x + w; x++) bp.path[y * bp.W + x] = 0; }
+  for (const it of bp.items) { const [w, h] = size(it, elementOf(it)); for (let y = it.y; y < it.y + h; y++) for (let x = it.x; x < it.x + w; x++) bp.path[y * bp.W + x] = 0; }
   bp.doors = bp.doors.filter(k => { const c = k >> 1, o = k % 2 ? c + bp.W : c + 1; return m[c] && m[o] && m[c] !== m[o]; });
 }
 export function roomFits(bp: Blueprint, a: Room) { const m = roomMap({ ...bp, rooms: bp.rooms.filter(o => o.id !== a.id) }); return tiles(a).every(([x, y]) => x >= 0 && y >= 0 && x < bp.W && y < bp.H && !m[y * bp.W + x]); }
@@ -34,10 +34,10 @@ export const roomAt = (bp: Blueprint, x: number, y: number) => bp.rooms.find(a =
 export const itemsIn = (bp: Blueprint, a: Room) => { const t = new Set(tiles(a).map(([x, y]) => y * bp.W + x)); return bp.items.filter(i => t.has(i.y * bp.W + i.x)); };
 /** Un elemento cabe si todas sus baldosas son de una misma sala que lo admite y están libres. */
 export function elementFits(bp: Blueprint, it: Item) {
-  const [w, h] = size(it, ELEMENTS[it.t]), m = roomMap(bp); if (it.x < 0 || it.y < 0 || it.x + w > bp.W || it.y + h > bp.H) return false;
+  const [w, h] = size(it, elementOf(it)), m = roomMap(bp); if (it.x < 0 || it.y < 0 || it.x + w > bp.W || it.y + h > bp.H) return false;
   const id = m[it.y * bp.W + it.x], a = bp.rooms.find(o => o.id === id); if (!a || !ROOMS[a.t].allows.includes(it.t)) return false;
   for (let y = it.y; y < it.y + h; y++) for (let x = it.x; x < it.x + w; x++) if (m[y * bp.W + x] !== id) return false;
-  return bp.items.every(o => { if (o.id === it.id) return true; const [a, b] = size(o, ELEMENTS[o.t]); return o.x >= it.x + w || it.x >= o.x + a || o.y >= it.y + h || it.y >= o.y + b; });
+  return bp.items.every(o => { if (o.id === it.id) return true; const [a, b] = size(o, elementOf(o)); return o.x >= it.x + w || it.x >= o.x + a || o.y >= it.y + h || it.y >= o.y + b; });
 }
 /** Al colocar una sala se abre una puerta: con un pasillo si lo hay al lado, o con la primera vecina. */
 export function autoDoor(bp: Blueprint, a: Room) {
@@ -50,11 +50,15 @@ export function autoDoor(bp: Blueprint, a: Room) {
 export function elementSpot(bp: Blueprint, it: Item, near: [number, number], room = 0): Item | null {
   const m = roomMap(bp); let best: Item | null = null, bs = -Infinity;
   for (let r = 0; r < 4; r++) for (let y = 0; y < bp.H; y++) for (let x = 0; x < bp.W; x++) {
-    const n = { ...it, x, y, r }; if (!m[y * bp.W + x] || !elementFits(bp, n)) continue; const id = m[y * bp.W + x]; let s = -Math.hypot(x - near[0], y - near[1]) * .3 + (id === room ? 50 : 0);
-    for (const p of ports(n, ELEMENTS[it.t])) if (p.t === 'in') s += p.x >= 0 && p.y >= 0 && p.x < bp.W && p.y < bp.H && m[p.y * bp.W + p.x] === id && bp.path[p.y * bp.W + p.x] ? 14 : -40;
-    const [w, h] = size(n, ELEMENTS[it.t]); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) for (const [a, b] of DIR) { const c = i + a, e = j + b; if (c < 0 || e < 0 || c >= bp.W || e >= bp.H || m[e * bp.W + c] !== id) s += 1.5; else if (!bp.path[e * bp.W + c]) s += .5; if (bp.doors.includes(doorKey(j * bp.W + i, DIR.findIndex(q => q[0] === a && q[1] === b), bp.W))) s -= 30; }
+    const n = { ...it, x, y, r }; if (!m[y * bp.W + x] || !elementFits(bp, n)) continue; const id = m[y * bp.W + x]; let s = -Math.hypot(x - near[0], y - near[1]) * .3 + (id === room ? 50 : 0) - (bp.rooms.find(a => a.id === id)!.t === 'pasillo' ? 45 : 0);
+    const ps = ports(n, elementOf(it)).filter(p => p.t === 'in'), good = ps.filter(p => p.x >= 0 && p.y >= 0 && p.x < bp.W && p.y < bp.H && m[p.y * bp.W + p.x] === id && bp.path[p.y * bp.W + p.x]).length; const E = elementOf(it), table = it.t === 'mesa'; if (E.role !== 'adorno') s += good ? 14 : -60; if (E.role !== 'adorno' && !E.open) s -= (ps.length - good) * 20; if (table) s += good * 6; if (it.t === 'silla') s += seated(bp, n) ? 60 : 0;
+    const [w, h] = size(n, elementOf(it)); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) for (const [a, b] of DIR) { const c = i + a, e = j + b; if (c < 0 || e < 0 || c >= bp.W || e >= bp.H || m[e * bp.W + c] !== id) s += table ? -3 : 1.5; else if (!bp.path[e * bp.W + c]) s += .5; if (bp.doors.includes(doorKey(j * bp.W + i, DIR.findIndex(q => q[0] === a && q[1] === b), bp.W))) s -= 30; }
     if (s > bs) { bs = s; best = n; }
   } return best;
+}
+/** Una silla sirve para comer si toca una mesa de su misma sala. */
+export function seated(bp: Blueprint, c: Item) {
+  const m = roomMap(bp), id = m[c.y * bp.W + c.x]; return bp.items.some(t => { if (t.t !== 'mesa' || m[t.y * bp.W + t.x] !== id) return false; const [w, h] = size(t, elementOf(t)), dx = Math.max(t.x - c.x, 0, c.x - t.x - w + 1), dy = Math.max(t.y - c.y, 0, c.y - t.y - h + 1); return dx + dy === 1; });
 }
 /** Hueco para una sala: pegada a lo ya construido y, si es la primera, a la entrada. */
 export function roomSpot(bp: Blueprint, a: Room): Room | null {
@@ -80,6 +84,6 @@ export function autoPlan(kind: string, id: string, name: string): Blueprint {
   } derive(bp); return bp;
 }
 /** Plano de vivienda a partir de una descripción: salas [tipo, x, y, w, h], elementos [tipo, x, y, giro] y puertas [x, y, dirección]. */
-export function handPlan(kind: string, id: string, name: string, rooms: [string, number, number, number, number][], items: [string, number, number, number][], doors: [number, number, 0 | 1][]): Blueprint {
-  const bp = blank(KINDS[kind], id, name); for (const [t, x, y, w, h] of rooms) bp.rooms.push({ id: bp.seq++, t, x, y, w, h, s: 0, r: 0 }); for (const [t, x, y, r] of items) bp.items.push({ id: bp.seq++, t, x, y, r }); bp.doors = doors.map(([x, y, d]) => (y * bp.W + x) * 2 + d); derive(bp); return bp;
+export function handPlan(kind: string, id: string, name: string, rooms: [string, number, number, number, number][], items: [string, number, number, number, number?][], doors: [number, number, 0 | 1][]): Blueprint {
+  const bp = blank(KINDS[kind], id, name); for (const [t, x, y, w, h] of rooms) bp.rooms.push({ id: bp.seq++, t, x, y, w, h, s: 0, r: 0 }); for (const [t, x, y, r, n] of items) bp.items.push({ id: bp.seq++, t, x, y, r, ...(n ? { n } : {}) }); bp.doors = doors.map(([x, y, d]) => (y * bp.W + x) * 2 + d); derive(bp); return bp;
 }

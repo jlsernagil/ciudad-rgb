@@ -29,7 +29,9 @@ El aforo parte de la ley de Little aplicada al cuello de botella. Si con ese afo
 ## El plano
 
 - Una sala (`Room`) es un rectángulo, una L o una T de baldosas, con giro. Su tipo decide qué elementos admite.
-- Un elemento se usa desde su frente. Si el frente está tapado, no sirve.
+- Un elemento se usa desde su frente, salvo los que son `open`, como la silla. Si el acceso está tapado, no sirve.
+- `sizes` define los tamaños de un elemento y `elementOf` devuelve el que toca. Una silla solo sirve pegada a una mesa.
+- La rutina de casa está en `EVENING`, `MORNING` y `ROLES`, en `src/core/home.ts`.
 - `derive` calcula el suelo libre, que son las líneas de paso, y `walls` las paredes. Solo se cruza de una sala a otra por una puerta.
 
 ## Tráfico

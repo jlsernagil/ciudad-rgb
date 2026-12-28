@@ -9,6 +9,7 @@ Es una propuesta, no un compromiso.
 - Uso de la defensa: combate contra otras naciones.
 - Formas de solar no rectangulares (las salas ya pueden ser L o T).
 - Encargos para complejos y ciudad: ahora terminan en la clínica.
+- Elementos propios para cada edificio, con tamaños y sillas, como ya tienen las viviendas.
 
 ## Simplificaciones actuales
 

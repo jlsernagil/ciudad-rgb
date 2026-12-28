@@ -19,7 +19,9 @@ El color es su estado: rojo salud, verde felicidad, azul dinero. La forma es su 
 
 ## Las necesidades
 
-En casa, cada necesidad la resuelve un elemento distinto: la cama el sueño, el inodoro el baño, la ducha la higiene, y el sofá o la librería el ocio. Comer es una cadena: despensa, cocina y mesa. Si algo falla aparecen estados como hambre, cansancio, suciedad o enfermedad.
+En casa, cada necesidad la resuelve un elemento distinto: la cama el sueño, el inodoro el baño, la ducha la higiene, y el sofá o la librería el ocio. Cenar es una cadena: nevera, cocina y silla junto a una mesa.
+
+Nadie pasea por casa: cada persona sigue una rutina. Al volver: baño, ducha, cena, descanso, dientes y cama. Por la mañana: baño, desayuno, dientes, vestirse y a trabajar antes de las 8:30. Un buen diseño da más horas libres y menos retrasos. Si algo falla aparecen estados como hambre, cansancio, suciedad o enfermedad.
 
 Los encargos enseñan todo esto poco a poco, desde una habitación para una persona. Los diseños se guardan y se reutilizan en la ciudad.
 
