@@ -11,5 +11,5 @@ export const SOLUTIONS: Record<string, (l: Library) => Plan> = {
   cena: S([['inodoro', 2, 3], ['ducha', 3, 3, 0, 0, 4], ['nevera', 4, 3], ['microondas', 5, 3], ['mesa', 6, 2], ['silla', 6, 3], ['cama-individual', 8, 2], ['lavabo', 5, 4]], ['0,3 9rd8lu', '1,3 l']),
   anillo: S(ring, ringLine), justo: S(ring, ringLine),
   sistema: l => { const p = draw('x', 'x', 'vivienda', 10, 7, ring, ringLine, l, [0, 3]), g = group(p, l, [2, 3, 3, 3], 'aseo-x', 'Aseo'); if (typeof g === 'string') throw new Error(g); l['aseo-x'] = g.sys; measure(g.sys, l); return g.next; },
-  tres: l => l.casa, cafe: l => l.cafeteria, consulta: l => l.consultorio, barrio: l => l.barrio, turistas: l => l.centro, ciudad: l => l.ciudad
+  tres: l => l.casa, cafe: l => l.cafeteria, consulta: l => l.consultorio, barrio: l => l.barrio, turistas: l => l.centro, ciudad: l => l.ciudad, aeropuerto: l => l.aeropuerto
 };

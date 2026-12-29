@@ -19,4 +19,4 @@ export const KINDS: Record<Kind, Citizen> = {
   turista: { name: 'Turista', home: false, works: false, lodges: true, gate: true, nights: [1, 3] }
 };
 /** Elementos por los que llega y se va gente de fuera. */
-export const GATES = ['anden', 'puerta-de-embarque', 'parada-de-bus', 'boca-de-metro'];
+export const GATES = ['anden', 'tren', 'autobus', 'metro', 'avion', 'puerta-de-embarque', 'parada-de-bus', 'boca-de-metro'];

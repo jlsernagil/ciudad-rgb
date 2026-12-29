@@ -34,6 +34,20 @@ Tres ayudas evitan líneas que parecen unidas y no lo están: `tie` une los cabo
 
 `salud` no se gasta sola: se acerca despacio a la media de comida, vitalidad y higiene. El deporte la sube. Estar enfermo es una condición (`Person.ill`, gravedad de 0 a 100) que la merma mientras dura; aparece más si se descuidan las otras tres y pasa sola en unos días. Los elementos con `cure` quitan gravedad y solo los usan los enfermos.
 
+## Ficha: lo que da y lo que quita
+
+Elementos y sistemas se describen igual: cuánta gente a la vez, cuánto tiempo, qué mejora, qué empeora y qué costó hacerlo.
+
+Un sitio de paso se mide dos veces (`measure`). Lleno, para saber cuánta gente cabe y a qué ritmo sale. Casi vacío, para saber cuánto se tarda sin colas. La ficha guarda visitas reales completas (`Profile.visits`): lo que se obtuvo, lo que se gastó y cuánto duró. Al usarlo como pieza se repite la que más conviene a cada persona, y solo hay espera cuando se supera su ritmo (`Node.due`). Una prueba compara cada caja con su original.
+
+En casa el balance es por persona y día. Vivir en un sitio caro cuesta más (`rentOf`), y trabajar gasta vitalidad, salud, ocio y calma.
+
+`bano` es del cuerpo: no suma en ningún color, se vacía en 8 horas y, si llega a cero, hay un accidente.
+
+## Lotes
+
+Un elemento con `lot` recoge gente hasta llenarse o hasta `HOLD` minutos, y arrancan todos a la vez. Con `bye`, quien sube se marcha del plano. `Plan.lot` hace que la gente llegue por lotes; solo afecta a lo que se ve, no a la ficha.
+
 ## Cuánto dura cada cosa
 
 `stay` distingue tres casos: tiempo fijo (inodoro, ducha, comer, un turno de trabajo), hasta quedar satisfecho (`meta`: el sofá, la lectura o el gimnasio, según lo que falte) y hasta que suena el despertador (`Plan.wake`). En casa, quien ya está satisfecho sigue descansando si no hay nada más que hacer ni nadie espera el sitio.

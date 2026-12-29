@@ -2,15 +2,22 @@
 //   nombre | tamaño | icono | minutos | coste (se le suman 8: nada baja de 10) | efectos | extras
 // Tamaño: ancho x alto; con * se puede alargar de 1 a 5. Se usa por la fila de abajo, por donde pasa la línea.
 // Efectos: necesidad y puntos por uso. Códigos en CODE. Además, crN quita N puntos de enfermedad.
-// Extras: <x necesita llevar x · >x entrega x · @mesa tiene que tocar una mesa · # no se pisa · ~ mejora a los elementos cercanos
+// Extras: %N va por lotes de N personas · ! quien lo usa se marcha ·
+//   <x necesita llevar x · >x entrega x · @mesa tiene que tocar una mesa · # no se pisa · ~ mejora a los elementos cercanos
 import type { Need } from './needs.ts';
 
 export interface Element { id: string; name: string; cat: string; w: number; h: number; stretch: boolean; icon: string; t: number; cost: number; eff: Partial<Record<Need, number>>;
   /** Puntos de enfermedad que quita. Solo lo usan los enfermos. */
-  cure?: number; req?: string; give?: string; near?: string; solid: boolean; must: boolean; aura?: Partial<Record<Need, number>> }
-const CODE: Record<string, Need> = { co: 'comida', vi: 'vitalidad', hi: 'higiene', sa: 'salud', oc: 'ocio', cm: 'compania', ca: 'calma', cu: 'cultura', di: 'dinero' };
+  cure?: number; req?: string; give?: string; near?: string; solid: boolean; must: boolean;
+  /** Plazas: sube gente hasta llenarse, o hasta que pasan `HOLD` minutos, y arrancan todos a la vez. */
+  lot?: number;
+  /** Quien lo usa se marcha con él. */
+  bye?: boolean; aura?: Partial<Record<Need, number>> }
+const CODE: Record<string, Need> = { co: 'comida', vi: 'vitalidad', hi: 'higiene', sa: 'salud', oc: 'ocio', cm: 'compania', ca: 'calma', cu: 'cultura', di: 'dinero', ba: 'bano' };
 /** Lo que una persona puede llevar en la mano de un elemento a otro. */
-export const TOKENS: Record<string, string> = { ingredientes: 'ingredientes', plato: 'un plato', cafe: 'un café', entrada: 'una entrada', receta: 'una receta', turno: 'un turno', cesta: 'una cesta', libro: 'un libro', billete: 'un billete', ropa: 'ropa sucia', llave: 'una llave' };
+export const TOKENS: Record<string, string> = { ingredientes: 'ingredientes', plato: 'un plato', cafe: 'un café', entrada: 'una entrada', receta: 'una receta', turno: 'un turno', cesta: 'una cesta', libro: 'un libro', billete: 'un billete', ropa: 'ropa sucia', llave: 'una llave', embarque: 'la tarjeta de embarque' };
+/** Minutos que espera un lote antes de arrancar sin llenarse. */
+export const HOLD = 20;
 
 const DATA: Record<string, string> = {
 'Dormitorio': `
@@ -30,9 +37,9 @@ Mesilla con lámpara|1x1|lamp|0|6||# ~vi8
 Descalzadora|1x1|chair|3|7|hi6 ca6
 Escritorio de dormitorio|1x1|desk|45|15|cu20`,
 'Baño': `
-Inodoro|1x1|toilet|5|15|hi24
-Inodoro japonés|1x1|toilet|6|35|hi32 ca5
-Urinario|1x1|urinal|2|8|hi20
+Inodoro|1x1|toilet|5|15|ba100 hi20
+Inodoro japonés|1x1|toilet|6|35|ba100 hi32 ca5
+Urinario|1x1|urinal|2|8|ba100
 Bidé|1x1|toilet|3|10|hi18
 Lavabo|1x1*|sink|3|10|hi22
 Ducha|1x1|shower|8|20|hi70
@@ -291,13 +298,13 @@ Escultura|1x1|post|6|25|cu14
 Cuadro|1x1|board|4|18|cu10
 Planetario|3x3|round|45|150|cu55 oc30|<entrada`,
 'Atracciones': `
-Tiovivo|2x2|round|6|60|oc26 ca4|<entrada
-Noria|3x3|wheel|12|140|oc38 ca12|<entrada
-Montaña rusa|3x2|coaster|4|200|oc55 ca-8|<entrada
-Coches de choque|3x2|court|6|90|oc36 cm14|<entrada
-Casa del terror|2x2|gate|8|80|oc40 ca-10|<entrada
-Barca|2x1|pool|10|55|oc28 ca14|<entrada
-Caída libre|1x1|post|3|95|oc45 ca-10|<entrada
+Tiovivo|2x2|round|6|60|oc26 ca4|<entrada %12
+Noria|3x3|wheel|12|140|oc38 ca12|<entrada %20
+Montaña rusa|3x2|coaster|4|200|oc55 ca-8|<entrada %12
+Coches de choque|3x2|court|6|90|oc36 cm14|<entrada %10
+Casa del terror|2x2|gate|8|80|oc40 ca-10|<entrada %6
+Barca|2x1|pool|10|55|oc28 ca14|<entrada %6
+Caída libre|1x1|post|3|95|oc45 ca-10|<entrada %8
 Tiro al blanco|1x1|post|4|16|oc18 di-3
 Pesca de patos|1x1|tank|5|14|oc15 di-2
 Máquina recreativa|1x1|arcade|8|22|oc24 di-3
@@ -324,8 +331,12 @@ Ventanilla|1x1|counter|4|14|di-4|>billete
 Torno de acceso|1x1|gate|.5|14|
 Banco de andén|2x1|bench|6|10|ca4
 Andén|1x1*|platform|8|20|oc2|<billete
-Puerta de embarque|1x1|gate|12|30|oc6|<billete
-Facturación|1x1|desk|5|22||<billete >billete
+Puerta de embarque|1x1|gate|1.5|30||<billete >embarque
+Tren|4x1|truck|15|180|oc12 cu18 di-8|<billete %24 !
+Autobús|2x1|truck|12|70|oc10 cu8 di-4|%16 !
+Metro|3x1|truck|8|140|oc9 cu8 di-3|<billete %30 !
+Avión|4x3|plane|12|400|oc25 cu35 di-25|<embarque %40 !
+Facturación|1x1|desk|4|22||<billete >billete
 Arco de seguridad|1x1|gate|3|32|ca-6
 Escáner de equipaje|2x1|scanner|3|50|ca-4
 Cinta de maletas|3x1|counter|9|45|ca-2
@@ -364,7 +375,7 @@ Oficina de correos|1x1|counter|7|18|cm10 di-2
 Ayuntamiento|2x2|desk|25|80|ca15 cu5
 Comisaría|2x1|desk|20|55|ca25
 Parque de bomberos|3x2|truck|0|140||# ~ca14
-Baño público|1x1|toilet|4|16|hi22
+Baño público|1x1|toilet|4|16|ba100 hi12
 Fuente pública|1x1|sink|1|8|co14
 Centro social|2x2|round|45|45|cm45 oc15
 Guardarropa|1x1|wardrobe|2|10|oc5
@@ -375,19 +386,23 @@ const eff = (s: string) => Object.fromEntries(s.split(' ').filter(e => e && !e.s
 export const ELEMENTS: Record<string, Element> = {};
 for (const [cat, rows] of Object.entries(DATA)) for (const line of rows.trim().split('\n')) {
   const [name, size, icon, t, cost, fx = '', ex = ''] = line.split('|'), [w, h] = size.replace('*', '').split('x').map(Number), x = ex.split(' ').filter(Boolean), find = (c: string) => x.find(e => e[0] === c)?.slice(1), aura = x.filter(e => e[0] === '~').map(e => e.slice(1)).join(' ');
-  const e = eff(fx), id = slug(name), cure = +(fx.match(/\bcr(\d+)/)?.[1] || 0); if (ELEMENTS[id]) throw new Error('Elemento repetido: ' + name);
+  const e = eff(fx), id = slug(name), seats = +(find('%') || 0);
+  // Trabajar cansa: gasta vitalidad, algo de salud y las ganas de divertirse, en proporción al tiempo. La compra cuesta dinero
+  if (['Oficina', 'Taller', 'Campo'].includes(cat) && +t >= 30 && (e.dinero || 0) >= 14) { e.salud = -Math.max(1, Math.round(+t / 30)); e.vitalidad ??= -Math.round(+t / 15); e.ocio = -Math.max(2, Math.round(+t / 20)); e.calma = Math.min(e.calma ?? 0, -Math.round(+t / 20)); }
+  if (find('>') === 'ingredientes') e.dinero = -3;
+  const cure = +(fx.match(/\bcr(\d+)/)?.[1] || 0); if (ELEMENTS[id]) throw new Error('Elemento repetido: ' + name);
   // Sin nada bueno que ofrecer, es un paso obligado: quien pasa por él tiene que parar
   const solid = x.includes('#'), must = !solid && !find('>') && !Object.values(e).some(v => v! > 0);
-  ELEMENTS[id] = { id, name, cat, w, h, stretch: size.endsWith('*'), icon, t: +t, cost: +cost + 8, eff: e, ...(cure ? { cure } : {}), req: find('<'), give: find('>'), near: find('@'), solid, must, ...(aura ? { aura: eff(aura) } : {}) };
+  ELEMENTS[id] = { id, name, cat, w, h, stretch: size.endsWith('*'), icon, t: +t, cost: +cost + 8, eff: e, ...(cure ? { cure } : {}), req: find('<'), give: find('>'), near: find('@'), solid, must, ...(seats ? { lot: seats } : {}), ...(x.includes('!') ? { bye: true } : {}), ...(aura ? { aura: eff(aura) } : {}) };
 }
 /** Cuánto se queda alguien: tiempo fijo, hasta cubrir la necesidad o hasta que suene el despertador. */
 export type Stay = 'fijo' | 'meta' | 'despertador';
 export const mainNeed = (e: Element) => (Object.entries(e.eff) as [Need, number][]).sort((a, b) => b[1] - a[1])[0]?.[0];
-export function stay(x: Element): Stay { const e = ELEMENTS[x.id], k = mainNeed(e); return (e.eff.vitalidad || 0) >= 75 ? 'despertador' : e.t >= 15 && k && !e.cure && !['comida', 'dinero', 'vitalidad'].includes(k) && !(e.req === 'entrada') ? 'meta' : 'fijo'; }
+export function stay(x: Element): Stay { const e = ELEMENTS[x.id], k = mainNeed(e); return (e.eff.vitalidad || 0) >= 75 ? 'despertador' : e.t >= 15 && k && !e.cure && !['comida', 'dinero', 'vitalidad'].includes(k) && !e.lot && !(e.req === 'entrada') ? 'meta' : 'fijo'; }
 /** Elementos retirados porque eran otro con distinta duración: a cuál pasan y con cuántos minutos. */
 export const MERGED: Record<string, [string, number?]> = { 'plato-de-ducha': ['ducha'], 'ducha-rapida': ['ducha', 4], 'lavabo-rapido': ['lavabo', 2], 'consulta-de-urgencias': ['consulta-general', 10], 'caja-rapida': ['barra-de-pedidos'] };
 /** ¿Tiene sentido elegir cuánto dura? No en máquinas sin efecto propio, funciones con entrada ni camas. */
-export const tunable = (e: Element) => !e.solid && e.t >= 2 && e.req !== 'entrada' && (e.eff.vitalidad || 0) < 75 && Object.values(e.eff).some(v => v! > 0);
+export const tunable = (e: Element) => !e.solid && !e.lot && e.t >= 2 && e.req !== 'entrada' && (e.eff.vitalidad || 0) < 75 && Object.values(e.eff).some(v => v! > 0);
 const STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480];
 /** Duraciones entre las que se puede elegir: de la cuarta parte al triple de la normal. */
 export const times = (e: Element) => [...new Set([...STEPS.filter(m => m >= e.t / 4 && m <= e.t * 3), e.t])].sort((a, b) => a - b);
@@ -400,7 +415,7 @@ export function tune(e: Element, m?: number): Element {
 /** Hasta qué nivel llega un elemento: sin lavarse entero, la higiene no pasa de 75. */
 export const top = (e: Element, k: Need) => k === 'higiene' && (ELEMENTS[e.id].eff.higiene || 0) < 50 ? 75 : 100;
 /** Nivel por debajo del cual apetece: nadie se ducha si ya está limpio. */
-export const below = (e: Element, k: Need) => k === 'comida' ? 68 : k === 'higiene' && top(e, k) === 100 && (e.eff.higiene || 0) > 0 && mainNeed(ELEMENTS[e.id]) === 'higiene' ? 55 : top(e, k) - 8;
+export const below = (e: Element, k: Need) => k === 'comida' ? 68 : k === 'bano' ? 60 : k === 'higiene' && top(e, k) === 100 && (e.eff.higiene || 0) > 0 && mainNeed(ELEMENTS[e.id]) === 'higiene' ? 55 : top(e, k) - 8;
 /** Minutos en palabras: 5 min, 1 h 30 min, 8 h. */
 export const span = (m: number) => m < 1 ? `${Math.round(m * 60)} s` : m < 60 ? `${Math.round(m)} min` : `${Math.floor(Math.round(m) / 60)} h${Math.round(m) % 60 ? ` ${Math.round(m) % 60} min` : ''}`;
 export const CATEGORIES = Object.keys(DATA);

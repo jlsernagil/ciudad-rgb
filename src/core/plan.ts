@@ -10,12 +10,20 @@ export interface Item { id: number; t?: string; sys?: string; x: number; y: numb
   f?: boolean;
   /** Minutos de uso elegidos; si falta, los normales del elemento. */
   m?: number }
+export interface Visit { g: Partial<Levels>; t: number; n: number }
+export interface Offer { g: number; t: number; x?: Partial<Levels> }
 /** Lo que un sistema ofrece desde fuera, una vez medido. */
 export interface Profile {
-  /** Minutos de atravesarlo sin usar nada, aforo y personas por hora. */
+  /** Minutos de atravesarlo sin usar nada, personas a la vez y personas por hora como mucho. */
   pass: number; cap: number; perHour: number;
-  /** Por necesidad: puntos que cubre y minutos que cuesta, colas incluidas. */
-  offers: Partial<Record<Need, { g: number; t: number }>>;
+  /** Por necesidad: puntos que cubre, minutos que lleva sin colas y lo que gasta a cambio. */
+  offers: Partial<Record<Need, Offer>>;
+  /** Visitas completas y reales, de la más frecuente a la menos: lo que se obtiene, lo que se gasta (en negativo) y cuánto duran. Al usarlo como pieza se repite una de ellas. */
+  visits?: Visit[];
+  /** Balance. En un servicio, por visita; donde vive gente, por persona y día. */
+  plus?: Partial<Levels>; minus?: Partial<Levels>;
+  /** Viviendas: dinero que cuesta vivir en ella cada día, según lo que costó hacerla. */
+  rent?: number;
   req?: string; give?: string;
   /** Puntos de enfermedad que quita de media a un enfermo. */
   cure?: number;
@@ -39,11 +47,15 @@ export interface Profile {
   /** Porcentaje del tiempo en uso, andando y en cola. */
   split: [number, number, number]; stay: number; rounds: number;
   /** Viviendas y barrios: nivel medio de cada necesidad, retrasos y horas libres. */
-  levels?: Levels; late?: number; free?: number; unmet?: number;
+  levels?: Levels; late?: number; free?: number;
+  /** Veces al día que alguien no llega al baño. */
+  oops?: number; unmet?: number;
 }
 export interface Plan { id: string; name: string; type: PlanType; W: number; H: number; items: Item[]; out: number[]; in: number; exit: number; prof: Profile | null; why: string; stale: boolean; seq: number; people?: number;
   /** Sentido de la marcha al entrar y al salir, si no es hacia la derecha. */
   inD?: number; outD?: number;
+  /** Llegada por lotes: cuántos y cada cuántos minutos. Sin ella, llegan sin parar. */
+  lot?: [number, number];
   /** Hora a la que suena el despertador. */
   wake?: number;
   /** Árbol de decisión: por baldosa con varias salidas, qué condición lleva a cada una. Sin reglas, se decide por necesidad. */

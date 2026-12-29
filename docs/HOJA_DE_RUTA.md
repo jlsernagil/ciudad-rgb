@@ -4,10 +4,9 @@ Es una propuesta, no un compromiso. El orden busca añadir una regla cada vez.
 
 ## Siguiente
 
-1. **Lotes.** Elementos que se llenan y arrancan a la vez: avión, tren, autobús, sesión de cine, montaña rusa. Necesita plazas, horario y espera. Es la base del aeropuerto.
-2. **Aeropuerto.** Facturación, control de seguridad, embarque y aviones con asientos que despegan al llenarse. Las piezas sueltas ya están en el catálogo; falta el lote.
-3. **Personal.** Los servicios necesitan trabajadores para abrir y tienen turnos. En un escenario suelto, como un parque de atracciones, el personal se da por hecho; al meterlo en una ciudad, sale de sus vecinos.
-4. **Transporte entre zonas.** Metro, tren y avión como líneas rápidas con capacidad.
+1. **Personal.** Los servicios necesitan trabajadores para abrir y tienen turnos. En un escenario suelto, como un parque de atracciones, el personal se da por hecho; al meterlo en una ciudad, sale de sus vecinos.
+2. **Transporte entre zonas.** Metro, tren y avión como líneas rápidas con capacidad, usando los lotes que ya existen.
+3. **Horarios.** Salidas a una hora fija, sesiones de cine y apertura de servicios.
 
 ## Después
 
