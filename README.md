@@ -51,5 +51,6 @@ npm run bench    # estadísticas de los sistemas de serie
 ## Más información
 
 - [Arquitectura](docs/ARQUITECTURA.md): cómo funciona y cómo añadir contenido.
+- [Escala](docs/ESCALA.md): cómo se pasa de una habitación a un planeta sin que cueste más simularlo.
 - [Hoja de ruta](docs/HOJA_DE_RUTA.md): lo que falta.
 - `prototipos/`: versiones anteriores. La v3 tenía gente que andaba libremente, turistas, autobuses y metro.

@@ -105,7 +105,7 @@ export function doors(p: Plan): { x: number; y: number; d: number; out: boolean 
 }
 export function plan(c: C2, p: Plan, lib: Library, lw: number, small = false, skip = 0) {
   if (small) { c.fillStyle = '#fff'; c.fillRect(0, 0, p.W, p.H); } lines(c, p, lib, lw, small); for (const it of p.items) if (it.id !== skip) piece(c, it, lib, lw);
-  if (!small && p.type !== 'barrio') for (const q of doors(p)) port(c, q.x, q.y, q.d, q.out, joined(p) ? .1 : .14, lw);
+  if (!small) for (const q of doors(p)) port(c, q.x, q.y, q.d, q.out, joined(p) ? .1 : .14, lw);
 }
 export function figure(c: C2, ty: Shape, x: number, y: number, r: number) {
   c.beginPath(); if (ty === 'circulo') c.arc(x, y, r, 0, 7); else if (ty === 'cuadrado') c.rect(x - r * .88, y - r * .88, r * 1.76, r * 1.76);

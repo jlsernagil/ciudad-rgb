@@ -1,5 +1,5 @@
 // Catálogo de elementos. Una línea por elemento:
-//   nombre | tamaño | icono | minutos | coste | efectos | extras
+//   nombre | tamaño | icono | minutos | coste (se le suman 8: nada baja de 10) | efectos | extras
 // Tamaño: ancho x alto; con * se puede alargar de 1 a 5. Se usa por la fila de abajo, por donde pasa la línea.
 // Efectos: necesidad y puntos por uso. Códigos en CODE. Además, crN quita N puntos de enfermedad.
 // Extras: <x necesita llevar x · >x entrega x · @mesa tiene que tocar una mesa · # no se pisa · ~ mejora a los elementos cercanos
@@ -378,7 +378,7 @@ for (const [cat, rows] of Object.entries(DATA)) for (const line of rows.trim().s
   const e = eff(fx), id = slug(name), cure = +(fx.match(/\bcr(\d+)/)?.[1] || 0); if (ELEMENTS[id]) throw new Error('Elemento repetido: ' + name);
   // Sin nada bueno que ofrecer, es un paso obligado: quien pasa por él tiene que parar
   const solid = x.includes('#'), must = !solid && !find('>') && !Object.values(e).some(v => v! > 0);
-  ELEMENTS[id] = { id, name, cat, w, h, stretch: size.endsWith('*'), icon, t: +t, cost: +cost, eff: e, ...(cure ? { cure } : {}), req: find('<'), give: find('>'), near: find('@'), solid, must, ...(aura ? { aura: eff(aura) } : {}) };
+  ELEMENTS[id] = { id, name, cat, w, h, stretch: size.endsWith('*'), icon, t: +t, cost: +cost + 8, eff: e, ...(cure ? { cure } : {}), req: find('<'), give: find('>'), near: find('@'), solid, must, ...(aura ? { aura: eff(aura) } : {}) };
 }
 /** Cuánto se queda alguien: tiempo fijo, hasta cubrir la necesidad o hasta que suene el despertador. */
 export type Stay = 'fijo' | 'meta' | 'despertador';

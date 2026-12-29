@@ -1,5 +1,6 @@
 // Plano: una rejilla con elementos y líneas de un solo sentido.
 // Un sistema es un plano ya medido que se coloca dentro de otro como si fuera un elemento.
+import { GATES } from '../data/citizens.ts';
 import { ELEMENTS, MERGED, isTable, tune, type Element } from '../data/elements.ts';
 import { RENAMED, type Levels, type Need } from '../data/needs.ts';
 
@@ -18,6 +19,23 @@ export interface Profile {
   req?: string; give?: string;
   /** Puntos de enfermedad que quita de media a un enfermo. */
   cure?: number;
+  // --- Lo que hace falta para usarlo como pieza a cualquier escala, sin mirar dentro ---
+  /** Personas que viven dentro, a cualquier profundidad. */
+  pop: number;
+  /** 0 estancia, 1 edificio, 2 barrio, 3 ciudad… */
+  level: number;
+  /** Elementos básicos que contiene en total, y lo que costó. */
+  units: number; price: number;
+  /** Zonas: plazas de sus servicios para gente de fuera. */
+  room?: number;
+  /** Llega gente de fuera por él. */
+  gate?: boolean;
+  /** Camas para gente de fuera. */
+  lodge?: number;
+  /** Turistas al día. */
+  tour?: number;
+  /** La pieza que más frena al resto, y su ocupación. */
+  neck?: string;
   /** Porcentaje del tiempo en uso, andando y en cola. */
   split: [number, number, number]; stay: number; rounds: number;
   /** Viviendas y barrios: nivel medio de cada necesidad, retrasos y horas libres. */
@@ -33,7 +51,9 @@ export interface Plan { id: string; name: string; type: PlanType; W: number; H: 
 export type Library = Record<string, Plan>;
 
 export const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
-/** Baldosas de edificio que caben en una de barrio. */
+/** Nombre de cada escala. La lista puede crecer: el motor solo usa el número. */
+export const SCALES = ['Estancia', 'Edificio', 'Barrio', 'Ciudad', 'Región', 'País', 'Continente', 'Planeta', 'Sistema solar', 'Galaxia'];
+/** Baldosas de una pieza que caben en una del nivel de encima. */
 export const SCALE = 4;
 export interface Spec { w: number; h: number; name: string; el?: Element; plan?: Plan; use: [number, number][]; in?: [number, number]; out?: [number, number]; inD: number; outD: number; solid: boolean }
 const inner = (p: Plan) => p.type === 'estancia' ? 1 : SCALE;
@@ -134,8 +154,16 @@ export function clean(p: Plan, lib: Library) {
 export const near = (p: Plan, it: Item, lib: Library, ok: (o: Item) => boolean, dist: number) => { const s = spec(it, lib), [w, h] = size(it, s); return p.items.filter(o => { if (o === it || !ok(o)) return false; const [a, b] = size(o, spec(o, lib)), dx = Math.max(o.x - it.x - w + 1, it.x - o.x - a + 1, 0), dy = Math.max(o.y - it.y - h + 1, it.y - o.y - b + 1, 0); return dx + dy <= dist; }); };
 /** ¿Tiene la mesa que necesita? */
 export const placed = (p: Plan, it: Item, lib: Library) => !it.t || !ELEMENTS[it.t].near || near(p, it, lib, o => !!o.t && isTable(o.t), 1).length > 0;
-export function cost(p: Plan, lib: Library): number { return p.items.reduce((a, i) => a + priceOf(i, lib), 0); }
-export const priceOf = (i: Item, lib: Library): number => i.sys ? cost(lib[i.sys], lib) : ELEMENTS[i.t!].cost * (ELEMENTS[i.t!].stretch ? i.n || 1 : 1);
+/** Una baldosa de línea cuesta 1; si es doble, 3. */
+export function roads(p: Plan, lib: Library) { const g = grid(p, lib); let n = 0; for (let c = 0; c < g.length; c++) if (!g[c] && (p.out[c] || into(p, c))) n += [0, 1, 2, 3].some(d => two(p, c, d)) ? 3 : 1; return n; }
+export function cost(p: Plan, lib: Library): number { return roads(p, lib) + p.items.reduce((a, i) => a + priceOf(i, lib), 0); }
+/** Lo que se sabe de un plano por sus piezas, sin simular. Solo mira un nivel hacia abajo: el resto ya está en las fichas. */
+export function facts(p: Plan, lib: Library) {
+  let pop = 0, level = p.type === 'estancia' ? 0 : p.type === 'barrio' ? 2 : 1, units = 0, gate = false;
+  for (const i of p.items) { if (i.t) { units++; gate ||= GATES.includes(i.t); continue; } const f = lib[i.sys!].prof; if (!f) continue; pop += f.pop; units += f.units; gate ||= !!f.gate; if (p.type === 'barrio') level = Math.max(level, f.level + 1); }
+  return { pop, level, units, price: cost(p, lib), ...(gate ? { gate } : {}) };
+}
+export const priceOf = (i: Item, lib: Library): number => i.sys ? !lib[i.sys].stale && lib[i.sys].prof?.price || cost(lib[i.sys], lib) : ELEMENTS[i.t!].cost * (ELEMENTS[i.t!].stretch ? i.n || 1 : 1);
 /** Baldosas ocupadas por elementos o líneas. */
 export function area(p: Plan, lib: Library) { const g = grid(p, lib); let n = 0; for (let c = 0; c < g.length; c++) if (g[c] || p.out[c] || into(p, c)) n++; return n; }
 export function empty(id: string, name: string, type: PlanType, W: number, H: number): Plan { const y = Math.floor(H / 2); return { id, name, type, W, H, items: [], out: new Array<number>(W * H).fill(0), in: y * W, exit: y * W, inD: 0, outD: 2, prof: null, why: '', stale: true, seq: 1 }; }

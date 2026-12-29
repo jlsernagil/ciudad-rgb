@@ -4,7 +4,7 @@ import { TASKS } from '../src/data/campaign.ts';
 import { ELEMENTS, MERGED, TOKENS, tune } from '../src/data/elements.ts';
 import { BASE, draw } from '../src/data/base.ts';
 import { area, arrivals, clean, cost, fits, follow, grid, homeward, tie, group, joined, link, snap, spec, step, turn, two, upgrade, ways, type Library, type Plan } from '../src/core/plan.ts';
-import { DAY, Sim, measure, refresh, target } from '../src/core/sim.ts';
+import { AGENTS, DAY, Sim, measure, refresh, renew, target } from '../src/core/sim.ts';
 import { SOLUTIONS } from './solutions.ts';
 
 const base: Library = {}; for (const f of BASE) { const p = f(base); base[p.id] = p; measure(p, base); }
@@ -114,6 +114,18 @@ test('lo que se deja sobre una línea se orienta en su sentido', () => {
   const l = lib(), p = line([], ['8,3 7l'], l), it = { id: 5, t: 'inodoro', x: 4, y: 3, r: 0 }, n = follow(p, it, l); p.items.push(n); clean(p, l); assert.ok(p.out[35] & 4 && p.out[34] & 4, 'la línea sigue entera'); const b: Plan['items'][number] = follow(line([], ['8,3 7l'], l), { id: 6, t: 'cama-individual', x: 4, y: 2, r: 0 }, l); assert.ok(b.f && b.r === 0, 'la cama se invierte sin mover el cuerpo'); const q = { id: 7, t: 'inodoro', x: 4, y: 6, r: 1 }; assert.equal(follow(p, q, l), q);
 });
 test('los cabos sueltos junto a las flechas se unen', () => { const l = lib(), p = line([], ['0,3 3r', '5,3 4r'], l); p.items.push({ id: 5, t: 'inodoro', x: 4, y: 3, r: 0 }); clean(p, l); p.out[34] = 0; tie(p, l); assert.ok(p.out[33] & 1 && p.out[34] & 1); });
+test('los precios: 1 la línea, 3 la doble y 10 o más todo lo demás', () => {
+  const l = lib(), p = line([], ['0,3 9r'], l); assert.equal(cost(p, l), 10); const g = grid(p, l); for (let c = 39; c > 30; c--) link(p, c, 2, g); assert.equal(cost(p, l), 30); for (const e of Object.values(ELEMENTS)) assert.ok(e.cost >= 10, e.id);
+});
+test('un planeta cuesta de simular lo mismo que una ciudad, y los niveles no se deforman', () => {
+  const p = base.planeta.prof!, c = base.region.prof!; assert.ok(p.pop > 1e6, String(p.pop)); assert.equal(p.level, 7); assert.ok(p.units > 1e7); assert.equal(p.price, cost(base.planeta, base)); for (const id of ['ciudad', 'region', 'pais', 'continente', 'planeta']) assert.ok(new Sim(base[id], base).people.length < AGENTS * 1.3, id); for (const k of ['comida', 'vitalidad', 'higiene'] as const) assert.ok(Math.abs(p.levels![k] - c.levels![k]) < 12, `${k}: ${c.levels![k]} -> ${p.levels![k]}`);
+});
+test('los turistas llegan, duermen en un hotel y se van', () => {
+  const s = new Sim(base.centro, base), all = new Set<number>(); let slept = 0; run(s, DAY * 4, () => { for (const p of s.people) { all.add(p.id); if (p.st === 'dentro' && p.gain.vitalidad === 100) { slept++; assert.ok(p.at!.plan!.prof!.offers.vitalidad); } } }); assert.ok(all.size > 10 && s.people.length < all.size, `${s.people.length} de ${all.size}`); assert.ok(slept > 0);
+});
+test('los enfermos contagian en casa', () => { let n = 0; for (let i = 0; i < 12; i++) { const s = new Sim(base.casa, base, 3); run(s, 60); s.people[0].ill = 90; run(s, DAY * 1.5); n += s.people.slice(1).filter(p => p.ill || p.log.some(e => /contagia/.test(e[1]))).length; } assert.ok(n > 1, String(n)); });
+test('el fin de semana no se trabaja', () => { const s = new Sim(base.estudio, base, 1); run(s, DAY * 5.2); assert.ok(s.rest); let out = false; run(s, DAY * .5, () => { if (s.people[0].log.some(e => e[1] === 'Sale a trabajar' && e[0] > DAY * 5)) out = true; }); assert.ok(!out); });
+test('cambiar una pieza deja pendientes las zonas de encima y se miden al abrirlas', () => { const l = lib(); refresh('casa', l); assert.ok(l.residencial.stale && l.ciudad.stale && l.planeta.stale); renew(l.ciudad, l); assert.ok(!l.residencial.stale && l.planeta.stale); });
 test('en un barrio cada uno duerme en su casa', () => { const s = new Sim(base.barrio, base); run(s, 21 * 60); for (const p of s.people) assert.ok(p.st === 'dentro' && p.at!.it.id === p.home, `${p.name}: ${p.st}`); });
 test('todos los encargos se pueden cumplir', () => {
   for (const t of TASKS) { let why = '', ok = false; for (let i = 0; i < 6 && !ok; i++) { const l = lib(), p = structuredClone(SOLUTIONS[t.id](l)); if (t.elements.length) for (const it of p.items) if (it.t) assert.ok(t.elements.includes(it.t), `${t.id}: ${it.t} no está permitido`); measure(p, l, t.people); const c = { plan: p, prof: p.prof, cost: cost(p, l), area: area(p, l) }, bad = t.goals.filter(g => !g.ok(c)).map(g => g.text); ok = !bad.length; why = `${bad.join('; ')} ${p.why}`; } assert.ok(ok, `${t.id}: ${why}`); }

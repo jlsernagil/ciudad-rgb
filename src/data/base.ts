@@ -13,6 +13,13 @@ export function draw(id: string, name: string, type: PlanType, W: number, H: num
 type Items = Parameters<typeof draw>[5];
 /** Elementos iguales en paralelo, cada uno con su desvío: es la forma más simple de evitar una cola única. */
 const comb = (t: string, xs: number[], y: number, r = 0): Items => xs.map(x => [t, x, y, r]);
+/** Manzanas: calles dobles en vertical y una arriba que las une. Cada pieza cuelga de la calle de su izquierda; si es de paso, sale a la siguiente. */
+export function blocks(id: string, name: string, rows: string[][], ys: number[], gap: number, lib: Library): Plan {
+  const p = empty(id, name, 'barrio', 24, 16); rows.forEach((r, j) => r.forEach((sys, i) => p.items.push({ id: p.seq++, sys, x: gap * i + 1, y: ys[j], r: 0 })));
+  const g = grid(p, lib), both = (x: number, y: number, d: number) => { const c = y * p.W + x; if (link(p, c, d, g)) link(p, step(p, c, d), (d + 2) % 4, g); }; let last = 0;
+  for (const it of p.items) { const q = lib[it.sys!], y = it.y + Math.floor(Math.floor(q.in / q.W) / 4), w = Math.ceil(q.W / 4), x = it.x - 1; last = Math.max(last, x); for (let k = 0; k < y; k++) both(x, k, 1); link(p, y * p.W + x, 0, g); if (q.exit === q.in) link(p, y * p.W + it.x, 2, g); else { const z = it.x + w - 1; for (let k = z; k < x + gap; k++) link(p, y * p.W + k, 0, g); last = Math.max(last, x + gap); for (let k = 0; k < y; k++) both(x + gap, k, 1); } }
+  for (let x = 0; x < last; x++) both(x, 0, 0); return p;
+}
 /** Los sistemas de serie se crean en orden, porque unos usan a otros. */
 export const BASE: ((lib: Library) => Plan)[] = [
   l => draw('bano', 'Baño sencillo', 'estancia', 5, 3, [['inodoro', 1, 1], ['ducha', 2, 1, 0, 0, 4], ['lavabo', 3, 1]], ['0,1 4r'], l),
@@ -26,6 +33,18 @@ export const BASE: ((lib: Library) => Plan)[] = [
   l => draw('parque', 'Parque', 'servicio', 12, 7, [['fuente-de-agua', 1, 3], ['fuente', 8, 1], ['banco-de-jardin', 3, 1, 3], ['banco-de-jardin', 5, 1, 3], ['banco-de-jardin', 7, 1, 3], ...comb('mesa-de-juegos', [3, 5, 7, 9], 4), ['arbol', 4, 4], ['arbol', 8, 4]], ['0,3 11r', ...[3, 5, 7].map(x => `${x},3 3u`), '3,0 7r3d', ...[3, 5, 7, 9].map(x => `${x},3 2d`), '3,5 8r2u'], l),
   l => draw('consultorio', 'Consultorio', 'servicio', 10, 5, [['mostrador-de-citas', 1, 2], ...comb('consulta-general', [3, 4], 1), ...comb('consulta-general', [3, 4], 3), ['farmacia', 7, 2]], ['0,2 9r', '3,2 2u3r2d', '4,2 2u', '3,2 2d3r2u', '4,2 2d'], l),
   l => draw('cine', 'Cine de barrio', 'servicio', 12, 5, [['taquilla', 1, 2], ...comb('butaca-de-cine', [3, 4, 5, 6, 7, 8, 9], 1), ...comb('butaca-de-cine', [3, 4, 5, 6, 7, 8, 9], 3)], ['0,2 11r', ...[3, 4, 5, 6, 7, 8, 9].flatMap(x => [`${x},2 2u`, `${x},2 2d`]), '3,0 8r2d', '3,4 8r2u'], l),
+  l => draw('hotel', 'Hotel', 'servicio', 10, 5, [['recepcion-de-hotel', 1, 2], ...comb('habitacion-sencilla', [3, 5, 7], 3, 1), ...comb('habitacion-sencilla', [2, 4, 6], 1, 3)], ['0,2 9r', '3,2 2u5r2d', '5,2 2u', '7,2 2u', '3,2 2d6r2u', '5,2 2d', '7,2 2d'], l),
+  l => draw('estacion', 'Estación', 'servicio', 10, 5, [['maquina-de-billetes', 1, 2], ['anden', 4, 1, 0, 3], ['maquina-de-vending', 4, 3], ['puesto-de-helados', 6, 3]], ['0,2 9r', '3,2 u5rd', '3,2 d5ru'], l),
+  l => draw('feria', 'Parque de atracciones', 'servicio', 12, 7, [['taquilla', 1, 3], ['tiovivo', 3, 0], ['caida-libre', 6, 1], ['casa-del-terror', 8, 0], ['montana-rusa', 3, 4], ['puesto-de-helados', 7, 5], ['fotomaton', 8, 5]], ['0,3 11r', '2,3 2u8r2d', '2,3 2d8r2u'], l),
   l => draw('barrio', 'Barrio de cuatro', 'barrio', 18, 11, [['casa', 2, 2], ['estudio', 8, 2], ['taller', 13, 2], ['comedor', 13, 7, 2], ['parque', 8, 7, 2], ['cafeteria', 3, 7, 2]],
-    ['0,1 17r8d17l8u', '1,1 2dr', '2,3 l2u', '7,1 dr', '8,2 lu', '12,1 dr', '15,2 ru', '16,9 ul', '13,8 ld', '11,9 ul', '8,8 ld', '6,9 ul', '3,8 ld'], l)
+    ['0,1 17r8d17l8u', '1,1 2dr', '2,3 l2u', '7,1 dr', '8,2 lu', '12,1 dr', '15,2 ru', '16,9 ul', '13,8 ld', '11,9 ul', '8,8 ld', '6,9 ul', '3,8 ld'], l, [0, 5]),
+  // De aquí en adelante, zonas dentro de zonas. Todas miden 24 × 16, así que cualquiera cabe en la siguiente
+  l => blocks('residencial', 'Barrio residencial', [['casa', 'casa', 'casa', 'casa'], ['casa', 'casa', 'casa', 'casa'], ['casa', 'casa', 'casa', 'casa'], ['cafeteria', 'parque', 'consultorio']], [1, 5, 9, 13], 6, l),
+  l => blocks('poligono', 'Polígono industrial', [['taller', 'taller', 'taller'], ['taller', 'taller', 'taller'], ['taller', 'comedor', 'taller'], ['taller', 'taller', 'taller'], ['taller', 'cafeteria', 'taller']], [1, 4, 7, 10, 13], 6, l),
+  l => blocks('centro', 'Centro', [['estacion', 'hotel', 'hotel'], ['comedor', 'cafeteria', 'comedor'], ['cine', 'feria', 'cine'], ['parque', 'consultorio', 'parque'], ['comedor', 'hotel', 'cafeteria']], [1, 4, 7, 10, 13], 6, l),
+  l => blocks('ciudad', 'Ciudad', [['residencial', 'centro', 'residencial'], ['residencial', 'poligono', 'residencial'], ['residencial', 'centro', 'poligono']], [1, 6, 11], 8, l),
+  l => blocks('region', 'Región', Array(3).fill(Array(3).fill('ciudad')), [1, 6, 11], 8, l),
+  l => blocks('pais', 'País', Array(3).fill(Array(3).fill('region')), [1, 6, 11], 8, l),
+  l => blocks('continente', 'Continente', Array(3).fill(Array(3).fill('pais')), [1, 6, 11], 8, l),
+  l => blocks('planeta', 'Planeta', Array(3).fill(Array(3).fill('continente')), [1, 6, 11], 8, l)
 ];
